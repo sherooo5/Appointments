@@ -27,5 +27,26 @@ return [
         ['name' => 'dir#indexv1', 'url' => '/pub/{token}/dir', 'verb' => 'GET'], # v1 legacy
 
 		['name' => 'debug#index', 'url' => '/debug', 'verb' => 'POST'],
+
+		// --- Organizer approval (public, token-based) ---
+		['name' => 'organizer_action#approve', 'url' => '/approve/{token}', 'verb' => 'GET'],
+		['name' => 'organizer_action#reject',  'url' => '/reject/{token}',  'verb' => 'GET'],
+
+		// --- Pending overview (authenticated) ---
+		['name' => 'pending_overview#index',   'url' => '/pending',          'verb' => 'GET'],
+		['name' => 'pending_overview#approve', 'url' => '/pending/approve',  'verb' => 'POST'],
+		['name' => 'pending_overview#reject',  'url' => '/pending/reject',   'verb' => 'POST'],
+
+		// --- Mail templates (authenticated, REST) ---
+		['name' => 'template#index',   'url' => '/templates',      'verb' => 'GET'],
+		['name' => 'template#create',  'url' => '/templates',      'verb' => 'POST'],
+		['name' => 'template#update',  'url' => '/templates/{id}', 'verb' => 'PUT'],
+		['name' => 'template#destroy', 'url' => '/templates/{id}', 'verb' => 'DELETE'],
+
+		// --- Custom fields (authenticated, REST) ---
+		['name' => 'custom_field#index',   'url' => '/pages/{pageId}/fields',      'verb' => 'GET'],
+		['name' => 'custom_field#create',  'url' => '/pages/{pageId}/fields',      'verb' => 'POST'],
+		['name' => 'custom_field#update',  'url' => '/pages/fields/{id}',          'verb' => 'PUT'],
+		['name' => 'custom_field#destroy', 'url' => '/pages/fields/{id}',          'verb' => 'DELETE'],
 	]
 ];

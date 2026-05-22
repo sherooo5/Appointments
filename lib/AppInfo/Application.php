@@ -5,6 +5,12 @@ namespace OCA\Appointments\AppInfo;
 use OCA\Appointments\Backend\BeforeTemplateRenderedListener;
 use OCA\Appointments\Backend\DavListener;
 use OCA\Appointments\Backend\RemoveScriptsMiddleware;
+use OCA\Appointments\Events\AttendeeConfirmedEvent;
+use OCA\Appointments\Events\BookingApprovedEvent;
+use OCA\Appointments\Events\BookingRejectedEvent;
+use OCA\Appointments\Listener\AttendeeConfirmedListener;
+use OCA\Appointments\Listener\BookingApprovedListener;
+use OCA\Appointments\Listener\BookingRejectedListener;
 use OCA\DAV\Events\SubscriptionDeletedEvent;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -29,6 +35,10 @@ class Application extends App implements IBootstrap
         $context->registerEventListener(CalendarObjectUpdatedEvent::class, DavListener::class);
         $context->registerEventListener(CalendarObjectMovedToTrashEvent::class, DavListener::class);
         $context->registerEventListener(SubscriptionDeletedEvent::class, DavListener::class);
+
+        $context->registerEventListener(AttendeeConfirmedEvent::class, AttendeeConfirmedListener::class);
+        $context->registerEventListener(BookingApprovedEvent::class, BookingApprovedListener::class);
+        $context->registerEventListener(BookingRejectedEvent::class, BookingRejectedListener::class);
 
         $context->registerService('ApptRemoveScriptsMiddleware', function ($c) {
             return new RemoveScriptsMiddleware();
