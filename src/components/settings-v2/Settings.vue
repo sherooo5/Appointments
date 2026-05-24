@@ -24,6 +24,9 @@ import {showError} from "@nextcloud/dialogs";
 import {usePagesStore} from "../../stores/pages";
 import {useSettingsStore, LOADING_ALL, readOnlyProps} from "../../stores/settings";
 import SectionSecurity from "./SectionSecurity.vue";
+import SectionApproval from "./SectionApproval.vue";
+import MailTemplatesManager from "./MailTemplatesManager.vue";
+import CustomFieldsEditor from "./CustomFieldsEditor.vue";
 
 const settingsStore = useSettingsStore()
 
@@ -178,6 +181,33 @@ const handleCKey = () => {
 								{{ t('appointments', 'Control what your visitors see') }}
 							</h4>
 							<SectionPage/>
+						</NcAppSettingsSection>
+
+						<NcAppSettingsSection
+								id="approval"
+								:name="t('appointments','Organizer Approval')">
+							<h4 class="ps-section-subtitle">
+								{{ t('appointments', 'Require approval before confirming bookings') }}
+							</h4>
+							<SectionApproval/>
+						</NcAppSettingsSection>
+
+						<NcAppSettingsSection
+								id="mail_templates"
+								:name="t('appointments','Mail Templates')">
+							<h4 class="ps-section-subtitle">
+								{{ t('appointments', 'Customize the emails sent during the booking process') }}
+							</h4>
+							<MailTemplatesManager/>
+						</NcAppSettingsSection>
+
+						<NcAppSettingsSection
+								id="custom_fields"
+								:name="t('appointments','Custom Form Fields')">
+							<h4 class="ps-section-subtitle">
+								{{ t('appointments', 'Add extra fields to the booking form') }}
+							</h4>
+							<CustomFieldsEditor :page-id="pageId"/>
 						</NcAppSettingsSection>
 
 						<NcAppSettingsSection

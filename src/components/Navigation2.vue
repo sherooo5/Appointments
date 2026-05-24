@@ -12,6 +12,7 @@ import IconWebOff from "vue-material-design-icons/WebOff.vue";
 import IconDelete from "vue-material-design-icons/Delete.vue";
 import IconDirectory from "vue-material-design-icons/CardSearchOutline.vue";
 import IconWarn from "vue-material-design-icons/AlertOutline.vue";
+import IconClockAlert from "vue-material-design-icons/ClockAlert.vue";
 import {
 	NcActionButton,
 	NcActionInput,
@@ -20,6 +21,7 @@ import {
 	NcAppNavigationNew,
 	NcLoadingIcon
 } from "@nextcloud/vue";
+import {generateUrl} from '@nextcloud/router'
 import {usePagesStore} from "../stores/pages";
 import PageUrlModal from "./modals/PageUrlModal.vue";
 import {MODAL} from "../use/constants";
@@ -204,6 +206,14 @@ const handleActionsMenu = (pageId, evt) => {
 					</NcActionButton>
 				</template>
 			</NcAppNavigationItem>
+			<NcAppNavigationItem
+					:name="t('appointments', 'Pending Requests')"
+					:href="generateUrl('/apps/appointments/pending')">
+				<template #icon>
+					<IconClockAlert :size="20"/>
+				</template>
+			</NcAppNavigationItem>
+
 			<NcAppNavigationNew
 					:disabled="!!pagesStore.loading"
 					class="app-nav-new-item"

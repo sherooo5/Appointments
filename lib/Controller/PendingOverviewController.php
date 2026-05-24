@@ -44,14 +44,14 @@ class PendingOverviewController extends Controller
             if (isset($seen[$uri])) continue;
             $seen[$uri] = true;
             $items[] = [
-                'id' => $p->getId(),
-                'attendee_name' => $p->getAttendeeName(),
+                'id'             => $p->getId(),
+                'attendee_name'  => $p->getAttendeeName(),
                 'attendee_email' => $p->getAttendeeEmail(),
-                'page_id' => $p->getPageId(),
-                'event_uri' => $p->getEventUri(),
-                'created_at' => $p->getCreatedAt(),
-                'expires_at' => $p->getExpiresAt(),
-                'approve_token' => $p->getToken(),
+                'page_id'        => $p->getPageId(),
+                'event_uri'      => $p->getEventUri(),
+                'created_at'     => $p->getCreatedAt(),
+                'expires_at'     => $p->getExpiresAt(),
+                'approve_token'  => $p->getToken(),
             ];
         }
 
@@ -62,10 +62,15 @@ class PendingOverviewController extends Controller
 
     /**
      * @NoAdminRequired
+     * Token arrives as JSON body param from the frontend AJAX call.
      */
     #[NoAdminRequired]
-    public function approve(string $token): JSONResponse
+    public function approve(): JSONResponse
     {
+        $token = $this->request->getParam('token', '');
+        if (empty($token)) {
+            return new JSONResponse(['status' => 'error', 'message' => 'Missing token'], 400);
+        }
         return $this->runAction(fn() => $this->approvalService->approve($token), 'approved');
     }
 
@@ -73,8 +78,12 @@ class PendingOverviewController extends Controller
      * @NoAdminRequired
      */
     #[NoAdminRequired]
-    public function reject(string $token): JSONResponse
+    public function reject(): JSONResponse
     {
+        $token = $this->request->getParam('token', '');
+        if (empty($token)) {
+            return new JSONResponse(['status' => 'error', 'message' => 'Missing token'], 400);
+        }
         return $this->runAction(fn() => $this->approvalService->reject($token), 'rejected');
     }
 

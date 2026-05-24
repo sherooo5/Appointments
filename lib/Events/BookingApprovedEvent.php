@@ -14,6 +14,7 @@ class BookingApprovedEvent extends Event
         private readonly string $eventUri,
         private readonly string $attendeeEmail,
         private readonly string $attendeeName,
+        private readonly string $dateTime = '',
     ) {
         parent::__construct();
     }
@@ -23,4 +24,5 @@ class BookingApprovedEvent extends Event
     public function getEventUri(): string { return $this->eventUri; }
     public function getAttendeeEmail(): string { return $this->attendeeEmail; }
     public function getAttendeeName(): string { return $this->attendeeName; }
+    public function getDateTime(): string { return $this->dateTime; }
 }

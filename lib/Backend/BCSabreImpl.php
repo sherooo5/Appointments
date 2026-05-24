@@ -1169,6 +1169,97 @@ class BCSabreImpl implements IBackendConnector
         return $this->confirmCancel($userId, $pageId, $calId, $uri, false);
     }
 
+    /**
+     * @inheritDoc
+     */
+    function pendingApprovalAttendee(string $userId, string $pageId, string $calId, string $uri): array
+    {
+        $ret = [1, null, '', ''];
+        $d = $this->getObjectData($calId, $uri);
+        if ($d === null) {
+            $this->logger->error('pendingApprovalAttendee: object not found: ' . $uri);
+            return $ret;
+        }
+        [$newData, $date, $attendeeName, $attendeeEmail] = $this->utils->dataSetPendingApproval($d, $userId, $pageId);
+        if ($newData === null) {
+            $this->logger->error('pendingApprovalAttendee: dataSetPendingApproval failed: ' . $uri);
+            return $ret;
+        }
+        if ($newData === '') {
+            // already in pending-approval state
+            return [0, $date, $attendeeName, $attendeeEmail];
+        }
+        if ($this->updateObject($calId, $uri, $newData) === false) {
+            $this->logger->error('pendingApprovalAttendee: updateObject failed: ' . $uri);
+            return $ret;
+        }
+        return [0, $date, $attendeeName, $attendeeEmail];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    function approveAttendee(string $userId, string $pageId, string $calId, string $uri): array
+    {
+        $ret = [1, null, '', ''];
+        $settings = $this->utils->getUserSettings();
+
+        $d = $this->getObjectData($calId, $uri);
+        if ($d === null) {
+            // Try destination calendar (simple mode)
+            $otherCalId = $settings[BackendUtils::CLS_DEST_ID] ?? '-1';
+            if ($otherCalId !== '-1') {
+                $d = $this->getObjectData($otherCalId, $uri);
+                if ($d !== null) {
+                    $calId = $otherCalId;
+                }
+            }
+        }
+        if ($d === null) {
+            $this->logger->error('approveAttendee: object not found: ' . $uri);
+            return $ret;
+        }
+
+        [$newData, $date, $attendeeName, $attendeeEmail] = $this->utils->dataApproveAttendee($d, $userId, $pageId);
+        if ($newData === null) {
+            $this->logger->error('approveAttendee: dataApproveAttendee failed: ' . $uri);
+            return $ret;
+        }
+        if ($newData === '') {
+            // already confirmed
+            return [0, $date, $attendeeName, $attendeeEmail];
+        }
+
+        // Simple-mode: move to destination calendar if configured
+        if ($settings[BackendUtils::CLS_TS_MODE] === BackendUtils::CLS_TS_MODE_SIMPLE
+            && isset($settings[BackendUtils::CLS_DEST_ID])
+            && $settings[BackendUtils::CLS_DEST_ID] !== '-1'
+            && $calId !== $settings[BackendUtils::CLS_DEST_ID]) {
+            $destCalId = $settings[BackendUtils::CLS_DEST_ID];
+            $ra = $this->deleteCalendarObject($userId, $calId, $uri);
+            if ($ra[0] !== 0) {
+                $this->logger->error('approveAttendee: could not delete from source cal: ' . $uri);
+                return $ret;
+            }
+            if (!$this->createObject($destCalId, $uri, $newData)) {
+                $this->logger->error('approveAttendee: could not create in dest cal: ' . $uri);
+                return $ret;
+            }
+            // updateObject triggers DavEvent → sends emails via existing DavListener
+            if (!$this->updateObject($destCalId, $uri, $newData)) {
+                $this->logger->error('approveAttendee: updateObject in dest cal failed: ' . $uri);
+                return $ret;
+            }
+        } else {
+            if (!$this->updateObject($calId, $uri, $newData)) {
+                $this->logger->error('approveAttendee: updateObject failed: ' . $uri);
+                return $ret;
+            }
+        }
+
+        return [0, $date, $attendeeName, $attendeeEmail];
+    }
+
     private function confirmCancel(string $userId, string $pageId, string $calId, string $uri, bool $do_confirm): array
     {
         $ret = [1, null, "", ""];

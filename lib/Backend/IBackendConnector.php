@@ -128,6 +128,21 @@ interface IBackendConnector
     function confirmAttendee($userId, $pageId, $calId, $uri);
 
     /**
+     * Set attendee intent (PARTSTAT:ACCEPTED) while keeping STATUS:TENTATIVE.
+     * Used when organizer-approval mode is enabled.
+     *
+     * @return array [int status 0=OK, string|null date_time, string attendeeName, string attendeeEmail]
+     */
+    function pendingApprovalAttendee(string $userId, string $pageId, string $calId, string $uri): array;
+
+    /**
+     * Promote a TENTATIVE booking to STATUS:CONFIRMED (organizer approved).
+     *
+     * @return array [int status 0=OK, string|null date_time, string attendeeName, string attendeeEmail]
+     */
+    function approveAttendee(string $userId, string $pageId, string $calId, string $uri): array;
+
+    /**
      * Returns array [int,string|null]
      *      Status: 0=OK,1=Error, Localized DateTime string or null.
      *

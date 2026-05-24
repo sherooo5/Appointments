@@ -4,53 +4,110 @@ declare(strict_types=1);
 
 namespace OCA\Appointments\Service;
 
+use OCA\Appointments\Backend\BackendManager;
+use OCA\Appointments\Backend\BackendUtils;
+use OCA\Appointments\Backend\HintVar;
 use OCA\Appointments\Db\PendingAction;
 use OCA\Appointments\Db\PendingActionMapper;
 use OCA\Appointments\Events\BookingApprovedEvent;
 use OCA\Appointments\Events\BookingRejectedEvent;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\ICalendar\IManager as ICalendarManager;
 use Psr\Log\LoggerInterface;
-use Sabre\VObject\Component\VCalendar;
-use Sabre\VObject\Reader;
 
 class ApprovalService
 {
     public function __construct(
         private readonly PendingActionMapper $pendingMapper,
+        private readonly BackendManager $backendManager,
+        private readonly BackendUtils $utils,
         private readonly IEventDispatcher $dispatcher,
         private readonly LoggerInterface $logger,
     ) {
     }
 
     /**
-     * Approve a booking: set STATUS:CONFIRMED, dispatch BookingApprovedEvent.
+     * Approve a booking: TENTATIVE → CONFIRMED in CalDAV, dispatch BookingApprovedEvent.
      *
-     * @throws \RuntimeException on invalid token
+     * @throws \RuntimeException on invalid/expired token or CalDAV failure
      */
     public function approve(string $token): void
     {
         $pending = $this->loadAndValidate($token, PendingAction::ACTION_APPROVE);
+
+        $bc = $this->backendManager->getConnector();
+        $this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId());
+        $calId = $this->utils->getMainCalId($pending->getUserId(), $bc);
+
+        if ($calId === '-1') {
+            throw new \RuntimeException('Organizer calendar not found.');
+        }
+
+        HintVar::setHint(HintVar::APPT_CONFIRM);
+
+        [$sts, $dateTime, $attendeeName, $attendeeEmail] = $bc->approveAttendee(
+            $pending->getUserId(),
+            $pending->getPageId(),
+            $calId,
+            $pending->getEventUri(),
+        );
+
+        if ($sts !== 0) {
+            throw new \RuntimeException('Could not update calendar event.');
+        }
+
         $this->pendingMapper->invalidateByEventUri($pending->getEventUri());
+
         $this->dispatcher->dispatch(BookingApprovedEvent::class, new BookingApprovedEvent(
             userId: $pending->getUserId(),
             pageId: $pending->getPageId(),
             eventUri: $pending->getEventUri(),
-            attendeeEmail: $pending->getAttendeeEmail() ?? '',
-            attendeeName: $pending->getAttendeeName() ?? '',
+            attendeeEmail: $attendeeEmail ?: ($pending->getAttendeeEmail() ?? ''),
+            attendeeName: $attendeeName ?: ($pending->getAttendeeName() ?? ''),
+            dateTime: $dateTime ?? '',
         ));
     }
 
     /**
-     * Reject a booking: dispatch BookingRejectedEvent (event deletion handled by listener).
+     * Reject a booking: delete CalDAV event, dispatch BookingRejectedEvent.
      *
-     * @throws \RuntimeException on invalid token
+     * @throws \RuntimeException on invalid/expired token or CalDAV failure
      */
     public function reject(string $token): void
     {
         $pending = $this->loadAndValidate($token, PendingAction::ACTION_REJECT);
+
+        $bc = $this->backendManager->getConnector();
+        $this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId());
+        $calId = $this->utils->getMainCalId($pending->getUserId(), $bc);
+
+        if ($calId === '-1') {
+            throw new \RuntimeException('Organizer calendar not found.');
+        }
+
+        HintVar::setHint(HintVar::APPT_CANCEL);
+
+        $settings = $this->utils->getUserSettings();
+        $otherCalId = $settings[BackendUtils::CLS_DEST_ID] ?? '-1';
+
+        // Try DEST calendar first (simple mode — confirmed events live there)
+        $targetCalId = $calId;
+        if ($otherCalId !== '-1' && $bc->getObjectData($otherCalId, $pending->getEventUri()) !== null) {
+            $targetCalId = $otherCalId;
+        }
+
+        [$sts] = $bc->deleteCalendarObject(
+            $pending->getUserId(),
+            $targetCalId,
+            $pending->getEventUri(),
+        );
+
+        if ($sts !== 0) {
+            throw new \RuntimeException('Could not delete calendar event.');
+        }
+
         $this->pendingMapper->invalidateByEventUri($pending->getEventUri());
+
         $this->dispatcher->dispatch(BookingRejectedEvent::class, new BookingRejectedEvent(
             userId: $pending->getUserId(),
             pageId: $pending->getPageId(),
@@ -61,11 +118,11 @@ class ApprovalService
     }
 
     /**
-     * Load and validate a pending action token, then mark it as used.
+     * Load, validate, and mark a pending action token as used.
      *
      * @throws \RuntimeException
      */
-    private function loadAndValidate(string $token, string expectedAction): PendingAction
+    private function loadAndValidate(string $token, string $expectedAction): PendingAction
     {
         try {
             $pending = $this->pendingMapper->findByToken($token);

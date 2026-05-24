@@ -40,20 +40,15 @@ class AttendeeConfirmedListener implements IEventListener
             return;
         }
 
-        // Date/time will be empty until the caller enriches the event with CalDAV data
-        $appointmentTitle = '';
-        $appointmentDate = '';
-        $appointmentTime = '';
-
         $this->notifyService->notify(
             userId: $userId,
             pageId: $event->getPageId(),
             eventUri: $event->getEventUri(),
             attendeeName: $event->getAttendeeName(),
             attendeeEmail: $event->getAttendeeEmail(),
-            appointmentTitle: $appointmentTitle,
-            appointmentDate: $appointmentDate,
-            appointmentTime: $appointmentTime,
+            appointmentTitle: $event->getAppointmentTitle(),
+            appointmentDate: $event->getDateTime(),
+            appointmentTime: '',
             organizerEmail: $organizerEmail,
             organizerName: $user->getDisplayName(),
         );

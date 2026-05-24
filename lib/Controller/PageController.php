@@ -13,7 +13,11 @@ use OCA\Appointments\Backend\BackendManager;
 use OCA\Appointments\Backend\BackendUtils;
 use OCA\Appointments\Backend\HintVar;
 use OCA\Appointments\Backend\IBackendConnector;
+use OCA\Appointments\Events\AttendeeConfirmedEvent;
 use OCA\Appointments\SendDataResponse;
+use OCA\Appointments\Service\CustomFieldService;
+use OCA\Appointments\Service\CustomFieldTypeRegistry;
+use OCP\EventDispatcher\IEventDispatcher;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\NotFoundResponse;
 use OCP\AppFramework\Http\RedirectResponse;
@@ -50,17 +54,23 @@ class PageController extends Controller
     private LoggerInterface $logger;
     private IUserSession $userSession;
     private IURLGenerator $urlGenerator;
+    private IEventDispatcher $dispatcher;
+    private CustomFieldService $customFieldService;
+    private CustomFieldTypeRegistry $customFieldTypeRegistry;
 
-    public function __construct(IRequest        $request,
-                                IAppConfig      $config,
-                                IUserConfig     $userConfig,
-                                IMailer         $mailer,
-                                IL10N           $l,
-                                IUserSession    $userSession,
-                                BackendManager  $backendManager,
-                                BackendUtils    $utils,
-                                IURLGenerator   $urlGenerator,
-                                LoggerInterface $logger
+    public function __construct(IRequest              $request,
+                                IAppConfig            $config,
+                                IUserConfig           $userConfig,
+                                IMailer               $mailer,
+                                IL10N                 $l,
+                                IUserSession          $userSession,
+                                BackendManager        $backendManager,
+                                BackendUtils          $utils,
+                                IURLGenerator         $urlGenerator,
+                                LoggerInterface       $logger,
+                                IEventDispatcher      $dispatcher,
+                                CustomFieldService    $customFieldService,
+                                CustomFieldTypeRegistry $customFieldTypeRegistry,
     ) {
         parent::__construct(Application::APP_ID, $request);
         $this->appConfig = $config;
@@ -73,6 +83,9 @@ class PageController extends Controller
         $this->utils = $utils;
         $this->urlGenerator = $urlGenerator;
         $this->logger = $logger;
+        $this->dispatcher = $dispatcher;
+        $this->customFieldService = $customFieldService;
+        $this->customFieldTypeRegistry = $customFieldTypeRegistry;
         $this->userId = $this->userSession->getUser()?->getUID();
     }
 
@@ -613,46 +626,65 @@ class PageController extends Controller
 
                 $initial_confirm = true;
 
-                // Emails are handled by the DavListener... set the Hint
-                HintVar::setHint(HintVar::APPT_CONFIRM);
+                if (!empty($settings[BackendUtils::ORG_APPROVAL_ENABLED])) {
+                    // Organizer-approval mode: keep slot TENTATIVE, notify organizer
+                    list($sts, $date_time, $attendeeName, $attendeeEmail)
+                        = $this->bc->pendingApprovalAttendee($userId, $pageId, $cal_id, $uri);
 
-                list($sts, $date_time, $attendeeName, $attendeeEmail) = $this->bc->confirmAttendee($userId, $pageId, $cal_id, $uri);
+                    if ($sts === 0) {
+                        $this->dispatcher->dispatch(
+                            AttendeeConfirmedEvent::class,
+                            new AttendeeConfirmedEvent(
+                                userId: $userId,
+                                pageId: $pageId,
+                                eventUri: $uri,
+                                attendeeName: $attendeeName,
+                                attendeeEmail: $attendeeEmail,
+                                dateTime: $date_time ?? '',
+                                appointmentTitle: $settings[BackendUtils::PSN_FORM_TITLE] ?? '',
+                            )
+                        );
+                        $tr_params['appt_c_msg'] = $this->l->t(
+                            'Thank you! Your request has been received and is waiting for organizer approval.'
+                        );
+                    }
+                    // custom redirect and DEST-calendar edge-case do not apply here
+                } else {
+                    // Default: confirm immediately (existing behaviour)
+                    HintVar::setHint(HintVar::APPT_CONFIRM);
+                    list($sts, $date_time, $attendeeName, $attendeeEmail)
+                        = $this->bc->confirmAttendee($userId, $pageId, $cal_id, $uri);
 
-                if ($sts === 0) {
-                    // Appointment is confirmed successfully
-                    $tr_params['appt_c_msg'] = $this->makeConfirmedPageText($date_time, $skip_evs_email);
-                } elseif ($otherCalId !== '-1' && $settings[BackendUtils::CLS_TS_MODE] === BackendUtils::CLS_TS_MODE_SIMPLE) {
-                    // edge case (simple mode): this could be a page reload, and we need to check DEST calendar just in-case the appointment has been confirmed already
-
-                    //TODO: better way todo this to keep the code DRY ???
-                    if (($data = $this->bc->getObjectData($otherCalId, $uri)) !== null) {
-                        // this appointment is confirmed already
-
-                        list($date_time, $state, $attendeeName, $attendeeEmail) = $this->utils->dataApptGetInfo($data);
-
-                        if ($date_time !== null && $state === BackendUtils::PREF_STATUS_CONFIRMED) {
-                            $sts = 0;
-                            $tr_params['appt_c_msg'] = $this->getPageText($date_time, $state);
-
-                            $initial_confirm = false;
+                    if ($sts === 0) {
+                        $tr_params['appt_c_msg'] = $this->makeConfirmedPageText($date_time, $skip_evs_email);
+                    } elseif ($otherCalId !== '-1' && $settings[BackendUtils::CLS_TS_MODE] === BackendUtils::CLS_TS_MODE_SIMPLE) {
+                        // edge case (simple mode): page reload – appointment may already be confirmed in DEST cal
+                        //TODO: better way todo this to keep the code DRY ???
+                        if (($data = $this->bc->getObjectData($otherCalId, $uri)) !== null) {
+                            list($date_time, $state, $attendeeName, $attendeeEmail) = $this->utils->dataApptGetInfo($data);
+                            if ($date_time !== null && $state === BackendUtils::PREF_STATUS_CONFIRMED) {
+                                $sts = 0;
+                                $tr_params['appt_c_msg'] = $this->getPageText($date_time, $state);
+                                $initial_confirm = false;
+                            }
                         }
                     }
-                }
 
-                if ($sts === 0) {
-                    $customRedirectUrl = $this->getCustomRedirectUrl(
-                        $settings,
-                        $initial_confirm,
-                        $uri,
-                        $attendeeName,
-                        $attendeeEmail,
-                        $date_time
-                    );
-                    if ($customRedirectUrl !== '') {
-                        return new RedirectResponse($customRedirectUrl);
+                    if ($sts === 0) {
+                        $customRedirectUrl = $this->getCustomRedirectUrl(
+                            $settings,
+                            $initial_confirm,
+                            $uri,
+                            $attendeeName,
+                            $attendeeEmail,
+                            $date_time
+                        );
+                        if ($customRedirectUrl !== '') {
+                            return new RedirectResponse($customRedirectUrl);
+                        }
                     }
-                }
-            }
+                } // end else (immediate confirm)
+            } // end if ($a_ok)
         } elseif ($action === '0') { // Cancel
 
             // The appointment can be in the destination calendar (manual mode)
@@ -961,6 +993,23 @@ class PageController extends Controller
             $post['phone'] = "";
         }
         $post['name'] = htmlspecialchars(strip_tags($post['name']), ENT_NOQUOTES);
+
+        // Custom field validation and sanitization
+        $customFields = $this->customFieldService->getFieldsForPage($userId, $pageId);
+        if (!empty($customFields)) {
+            $cfSubmitted = [];
+            foreach ($customFields as $cf) {
+                $cfSubmitted[$cf->getFieldKey()] = $post['cf_' . $cf->getFieldKey()] ?? null;
+            }
+            $cfErrors = $this->customFieldService->validate($customFields, $cfSubmitted);
+            if (!empty($cfErrors)) {
+                return new RedirectResponse($bad_input_url . '&cf=1');
+            }
+            $cfSanitized = $this->customFieldService->sanitize($customFields, $cfSubmitted);
+            foreach ($cfSanitized as $key => $value) {
+                $post['cf_' . $key] = $value;
+            }
+        }
 
         // Talk integration override...
         if (isset($post['talk_type']) && $post['talk_type'] === '0') {
@@ -1488,6 +1537,22 @@ class PageController extends Controller
 
         if (!empty($settings[BackendUtils::KEY_FORM_INPUTS_HTML])) {
             $params['more_html'] = $settings[BackendUtils::KEY_FORM_INPUTS_HTML];
+        }
+
+        // Append custom fields defined for this page
+        if (!empty($uid) && !empty($pageId)) {
+            $customFields = $this->customFieldService->getFieldsForPage($uid, $pageId);
+            foreach ($customFields as $cf) {
+                $typeHandler = $this->customFieldTypeRegistry->get($cf->getFieldType());
+                if ($typeHandler !== null) {
+                    $params['more_html'] .= $typeHandler->renderHtml(
+                        $cf->getFieldKey(),
+                        $cf->getLabel(),
+                        $cf->getRequired(),
+                        $cf->getOptions(),
+                    );
+                }
+            }
         }
 
         // translations (because we do not have window.t without vue in form.js)

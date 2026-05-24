@@ -74,6 +74,8 @@ class BackendUtils
     public const ORG_EMAIL = 'email';
     public const ORG_ADDR = 'address';
     public const ORG_PHONE = 'phone';
+    // organizer must approve each booking before it becomes CONFIRMED
+    public const ORG_APPROVAL_ENABLED = 'orgApprovalEnabled';
     // redirect to url after an appointment is confirmed
     public const ORG_CONFIRMED_RDR_URL = 'confirmedRdrUrl';
     public const ORG_CONFIRMED_RDR_ID = 'confirmedRdrId';
@@ -350,6 +352,18 @@ class BackendUtils
         $doc->description = $dsr;
         // -----
 
+        // Store custom field values as X-APPT-FIELD-* iCal properties
+        foreach ($info as $key => $value) {
+            if (str_starts_with($key, 'cf_') && is_string($value) && $value !== '') {
+                $propName = 'X-APPT-FIELD-' . strtoupper(substr($key, 3));
+                if (isset($evt->{$propName})) {
+                    $evt->{$propName}->setValue($value);
+                } else {
+                    $evt->add($propName, $value);
+                }
+            }
+        }
+
         $this->setSEQ($evt);
 
         // this will save the apptDoc as well
@@ -487,6 +501,119 @@ class BackendUtils
         $this->setSEQ($evt);
 
         // this will save the apptDoc as well
+        $this->setApptHash($evt, $userId, $pageId);
+
+        return [$vo->serialize(), $dts, $attendeeName, $attendeeEmail];
+    }
+
+    /**
+     * Mark attendee as having confirmed intent, but keep STATUS:TENTATIVE
+     * (organizer approval still pending).
+     * PARTSTAT is set to ACCEPTED so the slot stays blocked.
+     *
+     * @return array [string|null serialized, string|null date_time, string attendeeName, string attendeeEmail]
+     */
+    function dataSetPendingApproval(string $data, string $userId, string $pageId): array
+    {
+        $vo = $this->getAppointment($data, 'TENTATIVE|CONFIRMED');
+        if ($vo === null) {
+            return [null, null, '', ''];
+        }
+
+        /** @var \Sabre\VObject\Component\VEvent $evt */
+        $evt = $vo->VEVENT;
+        $a = $this->getAttendee($evt);
+        if ($a === null) {
+            return [null, null, '', ''];
+        }
+
+        if (!isset($evt->{ApptDocProp::PROP_NAME})) {
+            return [null, null, '', ''];
+        }
+        $apptDoc = $this->getApptDoc($evt);
+        $dts = $this->getDateTimeString($evt->DTSTART->getDateTime(), $apptDoc->attendeeTimezone);
+
+        $attendeeName = $a->parameters['CN']->getValue();
+        $attendeeEmailMailto = $a->getValue();
+        $attendeeEmail = $attendeeEmailMailto ? substr($attendeeEmailMailto, strpos($attendeeEmailMailto, ':') + 1) : '';
+
+        // Already in pending-approval state (ACCEPTED + TENTATIVE) – idempotent
+        if ($a->parameters['PARTSTAT']->getValue() === 'ACCEPTED'
+            && isset($evt->STATUS)
+            && $evt->STATUS->getValue() === 'TENTATIVE') {
+            return ['', $dts, $attendeeName, $attendeeEmail];
+        }
+
+        $a->parameters['PARTSTAT']->setValue('ACCEPTED');
+
+        // Ensure STATUS stays TENTATIVE
+        if (!isset($evt->STATUS)) {
+            $evt->add('STATUS');
+        }
+        $evt->STATUS->setValue('TENTATIVE');
+
+        $this->setSEQ($evt);
+        $this->setApptHash($evt, $userId, $pageId);
+
+        return [$vo->serialize(), $dts, $attendeeName, $attendeeEmail];
+    }
+
+    /**
+     * Promote a TENTATIVE+ACCEPTED event to STATUS:CONFIRMED (organizer approved).
+     *
+     * @return array [string|null serialized, string|null date_time, string attendeeName, string attendeeEmail]
+     */
+    function dataApproveAttendee(string $data, string $userId, string $pageId): array
+    {
+        $vo = $this->getAppointment($data, 'TENTATIVE|CONFIRMED');
+        if ($vo === null) {
+            return [null, null, '', ''];
+        }
+
+        /** @var \Sabre\VObject\Component\VEvent $evt */
+        $evt = $vo->VEVENT;
+        $a = $this->getAttendee($evt);
+        if ($a === null) {
+            return [null, null, '', ''];
+        }
+
+        if (!isset($evt->{ApptDocProp::PROP_NAME})) {
+            return [null, null, '', ''];
+        }
+        $apptDoc = $this->getApptDoc($evt);
+        $dts = $this->getDateTimeString($evt->DTSTART->getDateTime(), $apptDoc->attendeeTimezone);
+
+        $attendeeName = $a->parameters['CN']->getValue();
+        $attendeeEmailMailto = $a->getValue();
+        $attendeeEmail = $attendeeEmailMailto ? substr($attendeeEmailMailto, strpos($attendeeEmailMailto, ':') + 1) : '';
+
+        // Already confirmed – idempotent
+        if (isset($evt->STATUS) && $evt->STATUS->getValue() === 'CONFIRMED') {
+            return ['', $dts, $attendeeName, $attendeeEmail];
+        }
+
+        if (!isset($evt->STATUS)) {
+            $evt->add('STATUS');
+        }
+        $evt->STATUS->setValue('CONFIRMED');
+
+        // Ensure PARTSTAT is ACCEPTED
+        $a->parameters['PARTSTAT']->setValue('ACCEPTED');
+
+        if (!isset($evt->SUMMARY)) {
+            $evt->add('SUMMARY');
+        }
+        $evt->SUMMARY->setValue($this->makeEvtTitle(
+            self::STATE_CONFIRMED,
+            $userId,
+            $attendeeName,
+            $pageId,
+            $a->getValue(),
+            $apptDoc->title ?? ''
+        ));
+
+        $this->addEvtLocationOrVideoLink($userId, $evt, $a);
+        $this->setSEQ($evt);
         $this->setApptHash($evt, $userId, $pageId);
 
         return [$vo->serialize(), $dts, $attendeeName, $attendeeEmail];
@@ -1145,6 +1272,8 @@ class BackendUtils
             self::ORG_EMAIL => "",
             self::ORG_ADDR => "",
             self::ORG_PHONE => "",
+
+            self::ORG_APPROVAL_ENABLED => false,
 
             self::ORG_CONFIRMED_RDR_URL => "",
             self::ORG_CONFIRMED_RDR_ID => false,

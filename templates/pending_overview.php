@@ -1,80 +1,105 @@
 <?php
 /** @var array $pending_items */
+/** @var \OCP\IL10N $l */
+script('appointments', 'main');
+style('appointments', 'main');
 ?>
 <div id="app">
-    <div id="app-navigation">
-        <?php print_unescaped($this->inc('navigation')); ?>
-    </div>
-    <div id="app-content">
-        <div id="app-content-wrapper" style="padding: 1.5rem 2rem;">
-            <h2><?php p($l->t('Pending Appointment Requests')); ?></h2>
+	<div id="app-content">
+		<div id="app-content-wrapper" style="padding:1.5rem 2rem;max-width:900px;">
+			<h2><?php p($l->t('Pending Appointment Requests')); ?></h2>
 
-            <?php if (empty($pending_items)): ?>
-                <p style="color:#888;"><?php p($l->t('No pending requests.')); ?></p>
-            <?php else: ?>
-            <table class="appt-pending-table" style="width:100%;border-collapse:collapse;">
-                <thead>
-                <tr>
-                    <th style="text-align:left;padding:.5rem .75rem;border-bottom:2px solid #ddd;"><?php p($l->t('Name')); ?></th>
-                    <th style="text-align:left;padding:.5rem .75rem;border-bottom:2px solid #ddd;"><?php p($l->t('Email')); ?></th>
-                    <th style="text-align:left;padding:.5rem .75rem;border-bottom:2px solid #ddd;"><?php p($l->t('Received')); ?></th>
-                    <th style="text-align:left;padding:.5rem .75rem;border-bottom:2px solid #ddd;"><?php p($l->t('Actions')); ?></th>
-                </tr>
-                </thead>
-                <tbody>
-                <?php foreach ($pending_items as $item): ?>
-                <tr data-approve-token="<?php p($item['approve_token']); ?>">
-                    <td style="padding:.5rem .75rem;border-bottom:1px solid #eee;"><?php p($item['attendee_name']); ?></td>
-                    <td style="padding:.5rem .75rem;border-bottom:1px solid #eee;"><?php p($item['attendee_email']); ?></td>
-                    <td style="padding:.5rem .75rem;border-bottom:1px solid #eee;"><?php p(date('Y-m-d H:i', $item['created_at'])); ?></td>
-                    <td style="padding:.5rem .75rem;border-bottom:1px solid #eee;">
-                        <button class="appt-btn-approve" data-token="<?php p($item['approve_token']); ?>"
-                            style="background:#46ba61;color:#fff;border:none;border-radius:4px;padding:.35rem .9rem;cursor:pointer;margin-right:.4rem;">
-                            <?php p($l->t('Approve')); ?>
-                        </button>
-                        <button class="appt-btn-reject" data-token="<?php p($item['approve_token']); ?>"
-                            style="background:#e9322d;color:#fff;border:none;border-radius:4px;padding:.35rem .9rem;cursor:pointer;">
-                            <?php p($l->t('Reject')); ?>
-                        </button>
-                    </td>
-                </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-            <?php endif; ?>
-        </div>
-    </div>
+			<?php if (empty($pending_items)): ?>
+				<p style="color:var(--color-text-maxcontrast);"><?php p($l->t('No pending requests.')); ?></p>
+			<?php else: ?>
+			<table class="appt-pending-table">
+				<thead>
+				<tr>
+					<th><?php p($l->t('Name')); ?></th>
+					<th><?php p($l->t('Email')); ?></th>
+					<th><?php p($l->t('Received')); ?></th>
+					<th><?php p($l->t('Expires')); ?></th>
+					<th><?php p($l->t('Actions')); ?></th>
+				</tr>
+				</thead>
+				<tbody>
+				<?php foreach ($pending_items as $item): ?>
+				<tr class="appt-pending-row">
+					<td><?php p($item['attendee_name']); ?></td>
+					<td><?php p($item['attendee_email']); ?></td>
+					<td><?php p(date('Y-m-d H:i', $item['created_at'])); ?></td>
+					<td><?php p(date('Y-m-d', $item['expires_at'])); ?></td>
+					<td class="appt-pending-actions">
+						<button class="appt-btn-approve primary"
+							data-token="<?php p($item['approve_token']); ?>">
+							<?php p($l->t('Approve')); ?>
+						</button>
+						<button class="appt-btn-reject"
+							data-token="<?php p($item['approve_token']); ?>">
+							<?php p($l->t('Reject')); ?>
+						</button>
+					</td>
+				</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+			<?php endif; ?>
+		</div>
+	</div>
 </div>
+
+<style>
+.appt-pending-table { width:100%; border-collapse:collapse; }
+.appt-pending-table th,
+.appt-pending-table td { padding:.5rem .75rem; border-bottom:1px solid var(--color-border); text-align:left; }
+.appt-pending-table th { border-bottom-width:2px; font-weight:600; }
+.appt-pending-actions { display:flex; gap:.5rem; }
+.appt-btn-approve { background:var(--color-success,#46ba61); color:#fff; border:none; border-radius:var(--border-radius); padding:.35rem .9rem; cursor:pointer; }
+.appt-btn-reject  { background:var(--color-error,#e9322d);   color:#fff; border:none; border-radius:var(--border-radius); padding:.35rem .9rem; cursor:pointer; }
+</style>
+
 <script>
 (function () {
-    function csrf() {
-        return document.querySelector('meta[name=requesttoken]')?.content ?? '';
-    }
-    function post(url, token) {
-        return fetch(url, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json', 'requesttoken': csrf()},
-            body: JSON.stringify({token}),
-        }).then(r => r.json());
-    }
-    document.querySelectorAll('.appt-btn-approve').forEach(btn => {
-        btn.addEventListener('click', function () {
-            post(OC.generateUrl('/apps/appointments/pending/approve'), this.dataset.token)
-                .then(res => {
-                    if (res.status === 'approved') this.closest('tr').remove();
-                    else alert(res.message ?? 'Error');
-                });
-        });
-    });
-    document.querySelectorAll('.appt-btn-reject').forEach(btn => {
-        btn.addEventListener('click', function () {
-            if (!confirm('<?php p($l->t('Reject this request?')); ?>')) return;
-            post(OC.generateUrl('/apps/appointments/pending/reject'), this.dataset.token)
-                .then(res => {
-                    if (res.status === 'rejected') this.closest('tr').remove();
-                    else alert(res.message ?? 'Error');
-                });
-        });
-    });
+	function csrf() {
+		return document.querySelector('head[data-requesttoken]')?.dataset?.requesttoken
+			?? document.querySelector('meta[name=requesttoken]')?.content
+			?? '';
+	}
+	function post(url, token) {
+		return fetch(url, {
+			method: 'POST',
+			headers: {'Content-Type': 'application/json', 'requesttoken': csrf()},
+			body: JSON.stringify({token}),
+		}).then(r => r.json());
+	}
+	document.querySelectorAll('.appt-btn-approve').forEach(btn => {
+		btn.addEventListener('click', function () {
+			this.disabled = true;
+			post(OC.generateUrl('/apps/appointments/pending/approve'), this.dataset.token)
+				.then(res => {
+					if (res.status === 'approved') {
+						this.closest('tr').remove();
+					} else {
+						alert(res.message ?? '<?php p($l->t('Error')); ?>');
+						this.disabled = false;
+					}
+				}).catch(() => { this.disabled = false; });
+		});
+	});
+	document.querySelectorAll('.appt-btn-reject').forEach(btn => {
+		btn.addEventListener('click', function () {
+			if (!confirm('<?php p($l->t('Reject this request?')); ?>')) return;
+			this.disabled = true;
+			post(OC.generateUrl('/apps/appointments/pending/reject'), this.dataset.token)
+				.then(res => {
+					if (res.status === 'rejected') {
+						this.closest('tr').remove();
+					} else {
+						alert(res.message ?? '<?php p($l->t('Error')); ?>');
+						this.disabled = false;
+					}
+				}).catch(() => { this.disabled = false; });
+		});
+	});
 })();
 </script>

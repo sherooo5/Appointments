@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OCA\Appointments\Service;
 
+use Sabre\VObject\Component\VEvent;
+
 class PlaceholderResolver
 {
     /**
@@ -28,5 +30,24 @@ class PlaceholderResolver
     {
         preg_match_all('/\{\{(\w+)\}\}/', $text, $matches);
         return array_unique($matches[1]);
+    }
+
+    /**
+     * Build a data map from a VEvent's X-APPT-FIELD-* properties.
+     * Keys are lowercased field keys, e.g. X-APPT-FIELD-PHONE → 'phone'.
+     *
+     * @return array<string,string>
+     */
+    public function extractCustomFieldData(VEvent $event): array
+    {
+        $data = [];
+        foreach ($event->children() as $prop) {
+            $name = $prop->name;
+            if (str_starts_with($name, 'X-APPT-FIELD-')) {
+                $key = strtolower(substr($name, strlen('X-APPT-FIELD-')));
+                $data[$key] = $prop->getValue();
+            }
+        }
+        return $data;
     }
 }

@@ -29,23 +29,23 @@ class BookingApprovedListener implements IEventListener
             return;
         }
 
+        if (empty($event->getAttendeeEmail())) {
+            return;
+        }
+
         $user = $this->userManager->get($event->getUserId());
         $orgName = $user?->getDisplayName() ?? $event->getUserId();
 
         $data = $this->templateRender->buildData(
             name: $event->getAttendeeName(),
             email: $event->getAttendeeEmail(),
-            date: '',
+            date: $event->getDateTime(),
             time: '',
             title: '',
             orgName: $orgName,
         );
 
         $rendered = $this->templateRender->render($event->getUserId(), 'final_confirm', $data);
-
-        if (empty($event->getAttendeeEmail())) {
-            return;
-        }
 
         try {
             $message = $this->mailer->createMessage();
