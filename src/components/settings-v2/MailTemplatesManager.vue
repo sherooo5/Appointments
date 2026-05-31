@@ -85,13 +85,14 @@ const insertPlaceholder = (ph) => {
 }
 
 const typeLabel = (type) => TEMPLATE_TYPES.find(t => t.value === type)?.label ?? type
+
+// Note: kept in script to avoid literal {{ }} breaking the Vue template parser
+const helpText = t('appointments', 'Create and manage custom email templates. Use placeholders like {name} for dynamic content. If no template is assigned, a built-in default is used.')
 </script>
 
 <template>
 	<div class="ps-section-wrap">
-		<p class="ps-help-text">
-			{{ t('appointments', 'Create and manage custom email templates. Use {{placeholders}} for dynamic content. If no template is assigned, a built-in default is used.') }}
-		</p>
+		<p class="ps-help-text">{{ helpText }}</p>
 
 		<NcLoadingIcon v-if="loading && templates.length === 0" :size="32"/>
 

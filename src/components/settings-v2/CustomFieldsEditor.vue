@@ -1,6 +1,6 @@
 <script setup>
 import {ref, onMounted} from 'vue'
-import {NcButton, NcLoadingIcon, NcModal, NcTextField, NcCheckboxRadioSwitch, NcSelect} from '@nextcloud/vue'
+import {NcButton, NcLoadingIcon, NcModal, NcTextField, NcTextArea, NcCheckboxRadioSwitch, NcSelect} from '@nextcloud/vue'
 import axios from '@nextcloud/axios'
 import {generateUrl} from '@nextcloud/router'
 import {showError, showSuccess} from '@nextcloud/dialogs'
@@ -99,13 +99,14 @@ const parsedOptions = (f) => {
 	if (!f.options) return ''
 	try { return JSON.parse(f.options).join(', ') } catch { return f.options }
 }
+
+// Note: kept in script to avoid literal {{ }} breaking the Vue template parser
+const helpText = t('appointments', 'Add extra fields to the booking form. Their values are stored in the calendar event and are available as custom-field placeholders in mail templates.')
 </script>
 
 <template>
 	<div class="ps-section-wrap">
-		<p class="ps-help-text">
-			{{ t('appointments', 'Add extra fields to the booking form. Their values are stored in the calendar event and are available as {{custom_field_key}} placeholders in mail templates.') }}
-		</p>
+		<p class="ps-help-text">{{ helpText }}</p>
 
 		<NcLoadingIcon v-if="loading && fields.length === 0" :size="32"/>
 
@@ -163,11 +164,10 @@ const parsedOptions = (f) => {
 					{{ t('appointments', 'Required field') }}
 				</NcCheckboxRadioSwitch>
 
-				<NcTextField
+				<NcTextArea
 						v-if="form.field_type === 'dropdown'"
 						:label="t('appointments','Options (one per line)')"
 						:value.sync="form.options"
-						:multiline="true"
 						:rows="5"
 						class="ps-vert-spacing"/>
 
