@@ -11,6 +11,8 @@ use OCA\Appointments\Backend\BackendUtils;
 use OCA\Appointments\Backend\BbbIntegration;
 use OCA\Appointments\Backend\IBackendConnector;
 use OCA\Appointments\Backend\TalkIntegration;
+use OCA\Appointments\Db\CustomFieldMapper;
+use OCA\Appointments\Db\TemplateAssignmentMapper;
 use OCA\Appointments\SendDataResponse;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -29,6 +31,8 @@ class StateController extends Controller
     private IBackendConnector $bc;
     private IL10N $l;
     private LoggerInterface $logger;
+    private CustomFieldMapper $customFieldMapper;
+    private TemplateAssignmentMapper $templateAssignmentMapper;
 
     public function __construct($AppName, $UserId,
                                 IRequest $request,
@@ -36,7 +40,9 @@ class StateController extends Controller
                                 IL10N $l,
                                 BackendUtils $utils,
                                 BackendManager $backendManager,
-                                LoggerInterface $logger)
+                                LoggerInterface $logger,
+                                CustomFieldMapper $customFieldMapper,
+                                TemplateAssignmentMapper $templateAssignmentMapper)
     {
         parent::__construct($AppName, $request);
 
@@ -47,6 +53,8 @@ class StateController extends Controller
         /** @noinspection PhpUnhandledExceptionInspection */
         $this->bc = $backendManager->getConnector();
         $this->logger = $logger;
+        $this->customFieldMapper = $customFieldMapper;
+        $this->templateAssignmentMapper = $templateAssignmentMapper;
     }
 
 
@@ -181,6 +189,13 @@ class StateController extends Controller
                         "message" => $this->l->t("Delete Page warning. Check logs.")
                     ]));
                 } else {
+                    // Remove fork-specific page-scoped data (custom fields, template assignments)
+                    try {
+                        $this->customFieldMapper->deleteByPage($this->userId, $pageId);
+                        $this->templateAssignmentMapper->deleteByPage($this->userId, $pageId);
+                    } catch (\Throwable $e) {
+                        $this->logger->warning('Page cleanup (custom fields/template assignments) failed: ' . $e->getMessage());
+                    }
                     $r->setStatus(Http::STATUS_OK);
                 }
             }
