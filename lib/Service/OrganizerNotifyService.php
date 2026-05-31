@@ -68,9 +68,9 @@ class OrganizerNotifyService
             $message = $this->mailer->createMessage();
             $message->setTo([$organizerEmail => $organizerName]);
             $message->setSubject($rendered['subject']);
-            $message->setPlainTextBody($rendered['body']);
+            $message->setPlainBody($rendered['body']);
             $this->mailer->send($message);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->logger->error('OrganizerNotifyService: failed to send mail: ' . $e->getMessage());
         }
     }
