@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace OCA\Appointments\Controller;
 
 use OCA\Appointments\Backend\BackendUtils;
+use OCA\Appointments\Db\MailTemplate;
+use OCA\Appointments\Db\MailTemplateMapper;
 use OCA\Appointments\Db\PendingActionMapper;
 use OCA\Appointments\Service\ApprovalService;
 use OCA\Appointments\Service\EventCustomFieldReader;
@@ -24,6 +26,7 @@ class PendingOverviewController extends Controller
         private readonly ApprovalService $approvalService,
         private readonly BackendUtils $utils,
         private readonly EventCustomFieldReader $customFieldReader,
+        private readonly MailTemplateMapper $templateMapper,
         private readonly IUserSession $userSession,
         private readonly LoggerInterface $logger,
     ) {
@@ -39,8 +42,9 @@ class PendingOverviewController extends Controller
         $userId = $this->userSession->getUser()?->getUID() ?? '';
         $pending = $this->pendingMapper->findPendingByUser($userId);
 
-        // Cache the "show details" flag per page so we load each page's settings once
-        $detailsByPage = [];
+        // Cache per-page feature flags so we load each page's settings only once
+        $flagsByPage = [];
+        $reasonsUsed = false;
 
         // Deduplicate by event_uri — one entry per booking (approve token)
         $seen = [];
@@ -52,6 +56,19 @@ class PendingOverviewController extends Controller
             $seen[$uri] = true;
 
             $pageId = $p->getPageId();
+            if (!isset($flagsByPage[$pageId])) {
+                $loaded = $this->utils->loadSettingsForUserAndPage($userId, $pageId);
+                $s = $loaded ? $this->utils->getUserSettings() : [];
+                $flagsByPage[$pageId] = [
+                    'details' => !empty($s[BackendUtils::ORG_PENDING_DETAILS_ENABLED]),
+                    'reasons' => !empty($s[BackendUtils::ORG_REJECT_REASONS_ENABLED]),
+                ];
+            }
+            $flags = $flagsByPage[$pageId];
+            if ($flags['reasons']) {
+                $reasonsUsed = true;
+            }
+
             $item = [
                 'id'             => $p->getId(),
                 'attendee_name'  => $p->getAttendeeName(),
@@ -63,14 +80,11 @@ class PendingOverviewController extends Controller
                 'approve_token'  => $p->getToken(),
                 'date_time'      => '',
                 'fields'         => [],
+                'reasons_enabled' => $flags['reasons'],
             ];
 
             // Enrich with date/time + custom fields if the page opted in
-            if (!isset($detailsByPage[$pageId])) {
-                $detailsByPage[$pageId] = $this->utils->loadSettingsForUserAndPage($userId, $pageId)
-                    && !empty($this->utils->getUserSettings()[BackendUtils::ORG_PENDING_DETAILS_ENABLED]);
-            }
-            if ($detailsByPage[$pageId]) {
+            if ($flags['details']) {
                 $info = $this->customFieldReader->readInfo($userId, $pageId, $uri);
                 $item['date_time'] = $info['date_time'];
                 $item['fields'] = $info['fields'];
@@ -79,8 +93,17 @@ class PendingOverviewController extends Controller
             $items[] = $item;
         }
 
+        // The list of predefined reasons (= reject templates), only if any page uses them
+        $rejectReasons = [];
+        if ($reasonsUsed) {
+            foreach ($this->templateMapper->findByUserAndType($userId, MailTemplate::TYPE_REJECT) as $tpl) {
+                $rejectReasons[] = ['id' => $tpl->getId(), 'name' => $tpl->getName()];
+            }
+        }
+
         return new TemplateResponse('appointments', 'pending_overview', [
             'pending_items' => $items,
+            'reject_reasons' => $rejectReasons,
         ]);
     }
 
@@ -141,7 +164,9 @@ class PendingOverviewController extends Controller
         if (empty($token)) {
             return new JSONResponse(['status' => 'error', 'message' => 'Missing token'], 400);
         }
-        return $this->runAction(fn() => $this->approvalService->reject($token), 'rejected');
+        $reason = trim((string)$this->request->getParam('reason', ''));
+        $templateId = (int)$this->request->getParam('template_id', 0);
+        return $this->runAction(fn() => $this->approvalService->reject($token, $reason, $templateId), 'rejected');
     }
 
     private function runAction(callable $action, string $successStatus): JSONResponse

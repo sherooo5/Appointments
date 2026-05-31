@@ -54,9 +54,9 @@ class TemplateRenderService
      * @param array<string,string> $data
      * @return array{subject:string,body:string}
      */
-    public function render(string $userId, string $type, array $data, string $pageId = ''): array
+    public function render(string $userId, string $type, array $data, string $pageId = '', int $templateId = 0): array
     {
-        $tpl = $this->loadTemplate($userId, $type, $pageId);
+        $tpl = $this->loadTemplate($userId, $type, $pageId, $templateId);
         return [
             'subject' => $this->resolver->resolve($tpl['subject'], $data),
             'body' => $this->resolver->resolve($tpl['body'], $data),
@@ -64,9 +64,19 @@ class TemplateRenderService
     }
 
     /** @return array{subject:string,body:string} */
-    private function loadTemplate(string $userId, string $type, string $pageId = ''): array
+    private function loadTemplate(string $userId, string $type, string $pageId = '', int $templateId = 0): array
     {
         try {
+            // 0. Explicitly chosen template (e.g. a picked reject reason)
+            if ($templateId > 0) {
+                try {
+                    $tpl = $this->mapper->findByIdAndUser($templateId, $userId);
+                    return ['subject' => $tpl->getSubject(), 'body' => $tpl->getBody()];
+                } catch (\Exception) {
+                    // chosen template gone — fall through to the normal chain
+                }
+            }
+
             // 1. Page-specific assignment
             if ($pageId !== '') {
                 $assignedId = $this->assignmentMapper->resolveTemplateId($userId, $pageId, $type);

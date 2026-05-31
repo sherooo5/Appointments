@@ -5,6 +5,7 @@ namespace Unit;
 use OCA\Appointments\Backend\BackendManager;
 use OCA\Appointments\Backend\BackendUtils;
 use OCA\Appointments\Backend\IBackendConnector;
+use OCA\Appointments\Db\MailTemplateMapper;
 use OCA\Appointments\Db\PendingAction;
 use OCA\Appointments\Db\PendingActionMapper;
 use OCA\Appointments\Events\BookingApprovedEvent;
@@ -24,6 +25,7 @@ class ApprovalServiceTest extends TestCase
     private $reader;
     private $dispatcher;
     private $bc;
+    private $templateMapper;
     private ApprovalService $service;
 
     protected function setUp(): void
@@ -32,6 +34,7 @@ class ApprovalServiceTest extends TestCase
         $this->backendManager = $this->createMock(BackendManager::class);
         $this->utils = $this->createMock(BackendUtils::class);
         $this->reader = $this->createMock(EventCustomFieldReader::class);
+        $this->templateMapper = $this->createMock(MailTemplateMapper::class);
         $this->dispatcher = $this->createMock(IEventDispatcher::class);
         $this->bc = $this->createMock(IBackendConnector::class);
 
@@ -45,6 +48,7 @@ class ApprovalServiceTest extends TestCase
             $this->backendManager,
             $this->utils,
             $this->reader,
+            $this->templateMapper,
             $this->dispatcher,
             $this->createMock(LoggerInterface::class)
         );
@@ -144,7 +148,8 @@ class ApprovalServiceTest extends TestCase
         $utils->method('loadSettingsForUserAndPage')->willReturn(false);
         $service = new ApprovalService(
             $this->pendingMapper, $this->backendManager, $utils,
-            $this->reader, $this->dispatcher, $this->createMock(LoggerInterface::class)
+            $this->reader, $this->templateMapper, $this->dispatcher,
+            $this->createMock(LoggerInterface::class)
         );
         $this->pendingMapper->method('findByToken')
             ->willReturn($this->organizerAction(PendingAction::ACTION_APPROVE));
@@ -207,6 +212,69 @@ class ApprovalServiceTest extends TestCase
         );
 
         $this->service->reject('tok', 'fully booked');
+    }
+
+    public function testRejectTemplateForwardedWhenEnabledAndOwned()
+    {
+        $p = $this->organizerAction(PendingAction::ACTION_REJECT);
+        $this->pendingMapper->method('findByToken')->willReturn($p);
+        $this->utils->method('getMainCalId')->willReturn('42');
+        $this->utils->method('getUserSettings')->willReturn([
+            BackendUtils::CLS_DEST_ID => '-1',
+            BackendUtils::ORG_REJECT_REASONS_ENABLED => true,
+        ]);
+        $this->bc->method('deleteCalendarObject')->willReturn([0, '', '', 'UTC', '']);
+
+        $tpl = new \OCA\Appointments\Db\MailTemplate();
+        $tpl->setType(\OCA\Appointments\Db\MailTemplate::TYPE_REJECT);
+        $this->templateMapper->method('findByIdAndUser')->with(7, 'u1')->willReturn($tpl);
+
+        $this->dispatcher->expects($this->once())->method('dispatch')->with(
+            BookingRejectedEvent::class,
+            $this->callback(fn(BookingRejectedEvent $e) => $e->getTemplateId() === 7)
+        );
+
+        $this->service->reject('tok', '', 7);
+    }
+
+    public function testRejectTemplateDroppedWhenNotOwned()
+    {
+        $p = $this->organizerAction(PendingAction::ACTION_REJECT);
+        $this->pendingMapper->method('findByToken')->willReturn($p);
+        $this->utils->method('getMainCalId')->willReturn('42');
+        $this->utils->method('getUserSettings')->willReturn([
+            BackendUtils::CLS_DEST_ID => '-1',
+            BackendUtils::ORG_REJECT_REASONS_ENABLED => true,
+        ]);
+        $this->bc->method('deleteCalendarObject')->willReturn([0, '', '', 'UTC', '']);
+        // template not found for this user -> must be dropped
+        $this->templateMapper->method('findByIdAndUser')
+            ->willThrowException(new DoesNotExistException('nope'));
+
+        $this->dispatcher->expects($this->once())->method('dispatch')->with(
+            BookingRejectedEvent::class,
+            $this->callback(fn(BookingRejectedEvent $e) => $e->getTemplateId() === 0)
+        );
+
+        $this->service->reject('tok', '', 7);
+    }
+
+    public function testRejectTemplateDroppedWhenFeatureDisabled()
+    {
+        $p = $this->organizerAction(PendingAction::ACTION_REJECT);
+        $this->pendingMapper->method('findByToken')->willReturn($p);
+        $this->utils->method('getMainCalId')->willReturn('42');
+        // ORG_REJECT_REASONS_ENABLED absent -> templateId ignored, mapper never queried
+        $this->utils->method('getUserSettings')->willReturn([BackendUtils::CLS_DEST_ID => '-1']);
+        $this->bc->method('deleteCalendarObject')->willReturn([0, '', '', 'UTC', '']);
+        $this->templateMapper->expects($this->never())->method('findByIdAndUser');
+
+        $this->dispatcher->expects($this->once())->method('dispatch')->with(
+            BookingRejectedEvent::class,
+            $this->callback(fn(BookingRejectedEvent $e) => $e->getTemplateId() === 0)
+        );
+
+        $this->service->reject('tok', '', 7);
     }
 
     public function testRejectReasonIsDroppedWhenDisabled()

@@ -17,6 +17,7 @@ class BookingRejectedEvent extends Event
         private readonly string $attendeeName,
         private readonly array $customFields = [],
         private readonly string $reason = '',
+        private readonly int $templateId = 0,
     ) {
         parent::__construct();
     }
@@ -29,4 +30,6 @@ class BookingRejectedEvent extends Event
     /** @return array<string,string> */
     public function getCustomFields(): array { return $this->customFields; }
     public function getReason(): string { return $this->reason; }
+    /** @return int chosen reason template id, or 0 for the normal fallback chain */
+    public function getTemplateId(): int { return $this->templateId; }
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace OCA\Appointments\Controller;
 
 use OCA\Appointments\Backend\BackendUtils;
+use OCA\Appointments\Db\MailTemplate;
+use OCA\Appointments\Db\MailTemplateMapper;
 use OCA\Appointments\Db\PendingAction;
 use OCA\Appointments\Service\ApprovalService;
 use OCP\AppFramework\Controller;
@@ -23,6 +25,7 @@ class OrganizerActionController extends Controller
         IRequest $request,
         private readonly ApprovalService $approvalService,
         private readonly BackendUtils $utils,
+        private readonly MailTemplateMapper $templateMapper,
         private readonly IURLGenerator $urlGenerator,
         private readonly IL10N $l,
         private readonly LoggerInterface $logger,
@@ -96,7 +99,8 @@ class OrganizerActionController extends Controller
     {
         try {
             $reason = trim((string)$this->request->getParam('reason', ''));
-            $this->approvalService->reject($token, $reason);
+            $templateId = (int)$this->request->getParam('template_id', 0);
+            $this->approvalService->reject($token, $reason, $templateId);
             return $this->result('rejected', $this->l->t('The appointment has been rejected. The attendee will receive a rejection email.'));
         } catch (\RuntimeException $e) {
             $this->logger->info('OrganizerActionController::reject failed: ' . $e->getMessage());
@@ -117,11 +121,18 @@ class OrganizerActionController extends Controller
             ? 'appointments.organizer_action.approve'
             : 'appointments.organizer_action.reject';
 
-        // Is the reject-reason box enabled for this booking's page?
+        // Which reject features are enabled for this booking's page?
         $reasonEnabled = false;
+        $reasons = [];
         if ($action === PendingAction::ACTION_REJECT
             && $this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId()) !== false) {
-            $reasonEnabled = !empty($this->utils->getUserSettings()[BackendUtils::ORG_REJECT_REASON_ENABLED]);
+            $settings = $this->utils->getUserSettings();
+            $reasonEnabled = !empty($settings[BackendUtils::ORG_REJECT_REASON_ENABLED]);
+            if (!empty($settings[BackendUtils::ORG_REJECT_REASONS_ENABLED])) {
+                foreach ($this->templateMapper->findByUserAndType($pending->getUserId(), MailTemplate::TYPE_REJECT) as $tpl) {
+                    $reasons[] = ['id' => $tpl->getId(), 'name' => $tpl->getName()];
+                }
+            }
         }
 
         // RENDER_AS_BLANK: the template is a self-contained HTML document, so it
@@ -131,6 +142,7 @@ class OrganizerActionController extends Controller
             'attendee_name' => $pending->getAttendeeName() ?? '',
             'attendee_email' => $pending->getAttendeeEmail() ?? '',
             'reason_enabled' => $reasonEnabled,
+            'reasons' => $reasons,
             'post_url' => $this->urlGenerator->linkToRoute($routeName, ['token' => $token]),
         ], TemplateResponse::RENDER_AS_BLANK);
     }

@@ -23,10 +23,20 @@ const settings = settingsStore.settings
 			<ComboCheckbox
 					class="ps-vert-spacing"
 					prop-name="orgRejectReasonEnabled"
-					:label="t('appointments', 'Ask for a reason when rejecting')"
+					:label="t('appointments', 'Ask for a free-text reason when rejecting')"
 					:store="settingsStore">
 				<template #help>
 					{{ t('appointments', 'Adds an optional text box to the reject confirmation page. The text is available as the {reject_reason} placeholder in the rejection email.') }}
+				</template>
+			</ComboCheckbox>
+
+			<ComboCheckbox
+					class="ps-vert-spacing"
+					prop-name="orgRejectReasonsEnabled"
+					:label="t('appointments', 'Let the organizer pick a predefined reason when rejecting')"
+					:store="settingsStore">
+				<template #help>
+					{{ t('appointments', 'On reject, the organizer chooses one of your "Rejection Email" templates. Each template acts as a reason and its own prepared email is sent. Create and edit these under Mail Templates (type: Rejection Email).') }}
 				</template>
 			</ComboCheckbox>
 

@@ -7,6 +7,8 @@ namespace OCA\Appointments\Service;
 use OCA\Appointments\Backend\BackendManager;
 use OCA\Appointments\Backend\BackendUtils;
 use OCA\Appointments\Backend\HintVar;
+use OCA\Appointments\Db\MailTemplate;
+use OCA\Appointments\Db\MailTemplateMapper;
 use OCA\Appointments\Db\PendingAction;
 use OCA\Appointments\Db\PendingActionMapper;
 use OCA\Appointments\Events\BookingApprovedEvent;
@@ -22,6 +24,7 @@ class ApprovalService
         private readonly BackendManager $backendManager,
         private readonly BackendUtils $utils,
         private readonly EventCustomFieldReader $customFieldReader,
+        private readonly MailTemplateMapper $templateMapper,
         private readonly IEventDispatcher $dispatcher,
         private readonly LoggerInterface $logger,
     ) {
@@ -83,7 +86,7 @@ class ApprovalService
      *
      * @throws \RuntimeException on invalid/expired token or CalDAV failure
      */
-    public function reject(string $token, string $reason = ''): void
+    public function reject(string $token, string $reason = '', int $templateId = 0): void
     {
         $pending = $this->loadAndValidate($token, PendingAction::ACTION_REJECT);
 
@@ -97,9 +100,28 @@ class ApprovalService
             throw new \RuntimeException('Organizer calendar not found.');
         }
 
-        // Only honour a reason if the page has the feature enabled (defense in depth)
-        if (empty($this->utils->getUserSettings()[BackendUtils::ORG_REJECT_REASON_ENABLED])) {
+        $settings = $this->utils->getUserSettings();
+
+        // Only honour a free-text reason if that feature is enabled (defense in depth)
+        if (empty($settings[BackendUtils::ORG_REJECT_REASON_ENABLED])) {
             $reason = '';
+        }
+
+        // Only honour a chosen reason template if the feature is on AND the template
+        // really belongs to this organizer and is a rejection template.
+        if ($templateId > 0) {
+            if (empty($settings[BackendUtils::ORG_REJECT_REASONS_ENABLED])) {
+                $templateId = 0;
+            } else {
+                try {
+                    $tpl = $this->templateMapper->findByIdAndUser($templateId, $pending->getUserId());
+                    if ($tpl->getType() !== MailTemplate::TYPE_REJECT) {
+                        $templateId = 0;
+                    }
+                } catch (DoesNotExistException) {
+                    $templateId = 0;
+                }
+            }
         }
 
         // Suppress DavListener email — BookingRejectedListener sends the
@@ -110,7 +132,6 @@ class ApprovalService
         $customFields = $this->customFieldReader->read(
             $pending->getUserId(), $pending->getPageId(), $pending->getEventUri());
 
-        $settings = $this->utils->getUserSettings();
         $otherCalId = $settings[BackendUtils::CLS_DEST_ID] ?? '-1';
 
         // Try DEST calendar first (simple mode — confirmed events live there)
@@ -139,6 +160,7 @@ class ApprovalService
             attendeeName: $pending->getAttendeeName() ?? '',
             customFields: $customFields,
             reason: $reason,
+            templateId: $templateId,
         ));
     }
 

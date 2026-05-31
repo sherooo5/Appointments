@@ -77,7 +77,8 @@ class BackendUtils
     // organizer must approve each booking before it becomes CONFIRMED
     public const ORG_APPROVAL_ENABLED = 'orgApprovalEnabled';
     // QoL toggles (all additive, default off) — only relevant with approval mode
-    public const ORG_REJECT_REASON_ENABLED = 'orgRejectReasonEnabled';   // ask organizer for a reason on reject
+    public const ORG_REJECT_REASON_ENABLED = 'orgRejectReasonEnabled';   // free-text reason box on reject
+    public const ORG_REJECT_REASONS_ENABLED = 'orgRejectReasonsEnabled'; // pick a predefined reason (= a reject template) on reject
     public const ORG_PENDING_DETAILS_ENABLED = 'orgPendingDetailsEnabled'; // show date/time + custom fields in pending list
     public const ORG_NAV_BADGE_ENABLED = 'orgNavBadgeEnabled';           // show pending count badge in the navigation
     // redirect to url after an appointment is confirmed
@@ -1279,6 +1280,7 @@ class BackendUtils
 
             self::ORG_APPROVAL_ENABLED => false,
             self::ORG_REJECT_REASON_ENABLED => false,
+            self::ORG_REJECT_REASONS_ENABLED => false,
             self::ORG_PENDING_DETAILS_ENABLED => false,
             self::ORG_NAV_BADGE_ENABLED => false,
 

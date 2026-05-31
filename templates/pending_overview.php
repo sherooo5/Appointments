@@ -1,8 +1,10 @@
 <?php
 /** @var array $pending_items */
+/** @var array $reject_reasons */   // [{id,name}, ...]
 /** @var \OCP\IL10N $l */
 script('appointments', 'main');
 style('appointments', 'main');
+$reject_reasons = $reject_reasons ?? [];
 ?>
 <div id="app">
 	<div id="app-content">
@@ -30,6 +32,14 @@ style('appointments', 'main');
 					<td><?php p(date('Y-m-d H:i', $item['created_at'])); ?></td>
 					<td><?php p(date('Y-m-d', $item['expires_at'])); ?></td>
 					<td class="appt-pending-actions">
+						<?php if (!empty($item['reasons_enabled']) && !empty($reject_reasons)): ?>
+						<select class="appt-reason-select" aria-label="<?php p($l->t('Rejection reason')); ?>">
+							<option value="0"><?php p($l->t('Default rejection email')); ?></option>
+							<?php foreach ($reject_reasons as $r): ?>
+								<option value="<?php p((string)$r['id']); ?>"><?php p($r['name']); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<?php endif; ?>
 						<button class="appt-btn-approve primary"
 							data-token="<?php p($item['approve_token']); ?>">
 							<?php p($l->t('Approve')); ?>
@@ -65,7 +75,8 @@ style('appointments', 'main');
 .appt-pending-table th,
 .appt-pending-table td { padding:.5rem .75rem; border-bottom:1px solid var(--color-border); text-align:left; }
 .appt-pending-table th { border-bottom-width:2px; font-weight:600; }
-.appt-pending-actions { display:flex; gap:.5rem; }
+.appt-pending-actions { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
+.appt-reason-select { min-height:30px; border:1px solid var(--color-border); border-radius:var(--border-radius); background:var(--color-main-background); padding:.15rem .4rem; }
 .appt-pending-details td { border-bottom:1px solid var(--color-border); padding-top:0; }
 .appt-pending-details .appt-detail { display:inline-block; margin-right:1.5rem; font-size:.9em; color:var(--color-text-maxcontrast); }
 .appt-pending-details .appt-detail strong { color:var(--color-main-text); font-weight:600; }
@@ -80,17 +91,17 @@ style('appointments', 'main');
 			?? document.querySelector('meta[name=requesttoken]')?.content
 			?? '';
 	}
-	function post(url, token) {
+	function post(url, body) {
 		return fetch(url, {
 			method: 'POST',
 			headers: {'Content-Type': 'application/json', 'requesttoken': csrf()},
-			body: JSON.stringify({token}),
+			body: JSON.stringify(body),
 		}).then(r => r.json());
 	}
 	document.querySelectorAll('.appt-btn-approve').forEach(btn => {
 		btn.addEventListener('click', function () {
 			this.disabled = true;
-			post(OC.generateUrl('/apps/appointments/pending/approve'), this.dataset.token)
+			post(OC.generateUrl('/apps/appointments/pending/approve'), {token: this.dataset.token})
 				.then(res => {
 					if (res.status === 'approved') {
 						this.closest('tr').remove();
@@ -105,7 +116,9 @@ style('appointments', 'main');
 		btn.addEventListener('click', function () {
 			if (!confirm('<?php p($l->t('Reject this request?')); ?>')) return;
 			this.disabled = true;
-			post(OC.generateUrl('/apps/appointments/pending/reject'), this.dataset.token)
+			var sel = this.closest('td').querySelector('.appt-reason-select');
+			var templateId = sel ? parseInt(sel.value, 10) || 0 : 0;
+			post(OC.generateUrl('/apps/appointments/pending/reject'), {token: this.dataset.token, template_id: templateId})
 				.then(res => {
 					if (res.status === 'rejected') {
 						this.closest('tr').remove();

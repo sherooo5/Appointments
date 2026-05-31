@@ -5,8 +5,10 @@
 /** @var string $attendee_name */
 /** @var string $attendee_email */
 /** @var bool $reason_enabled */
+/** @var array $reasons */        // [{id,name}, ...] predefined reject reasons (= reject templates)
 /** @var string $post_url */
 $reason_enabled = !empty($reason_enabled);
+$reasons = $reasons ?? [];
 
 $isApprove = $action === 'approve';
 $accent = $isApprove ? '#46ba61' : '#e9322d';
@@ -34,6 +36,7 @@ $intro = $isApprove
         button { margin-top: 1.5rem; background: <?php p($accent); ?>; color: #fff; border: none; border-radius: 6px; padding: .7rem 2rem; font-size: 1rem; cursor: pointer; }
         button:hover { filter: brightness(.95); }
         textarea { width: 100%; box-sizing: border-box; margin-top: 1rem; min-height: 80px; padding: .5rem; border: 1px solid #ccc; border-radius: 6px; font: inherit; resize: vertical; }
+        select { width: 100%; box-sizing: border-box; margin-top: 1rem; padding: .5rem; border: 1px solid #ccc; border-radius: 6px; font: inherit; background: #fff; }
         label.reason { display: block; text-align: left; font-size: .85rem; color: #666; margin-top: 1rem; }
     </style>
 </head>
@@ -45,8 +48,17 @@ $intro = $isApprove
     <?php endif; ?>
     <p><?php p($intro); ?></p>
     <form method="post" action="<?php p($post_url); ?>">
+        <?php if (!$isApprove && !empty($reasons)): ?>
+            <label class="reason" for="template_id"><?php p($l->t('Reason (the matching email will be sent to the attendee):')); ?></label>
+            <select id="template_id" name="template_id">
+                <option value="0"><?php p($l->t('Default rejection email')); ?></option>
+                <?php foreach ($reasons as $r): ?>
+                    <option value="<?php p((string)$r['id']); ?>"><?php p($r['name']); ?></option>
+                <?php endforeach; ?>
+            </select>
+        <?php endif; ?>
         <?php if (!$isApprove && $reason_enabled): ?>
-            <label class="reason" for="reason"><?php p($l->t('Reason (optional, included in the email to the attendee):')); ?></label>
+            <label class="reason" for="reason"><?php p($l->t('Additional note (optional, available as {reject_reason} in the email):')); ?></label>
             <textarea id="reason" name="reason" maxlength="1000"></textarea>
         <?php endif; ?>
         <button type="submit"><?php p($buttonLabel); ?></button>
