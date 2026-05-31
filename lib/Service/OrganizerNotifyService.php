@@ -18,6 +18,7 @@ class OrganizerNotifyService
     public function __construct(
         private readonly PendingActionMapper $pendingMapper,
         private readonly TemplateRenderService $templateRender,
+        private readonly EventCustomFieldReader $customFieldReader,
         private readonly IMailer $mailer,
         private readonly IURLGenerator $urlGenerator,
         private readonly IConfig $config,
@@ -46,6 +47,8 @@ class OrganizerNotifyService
         $approveUrl = $this->urlGenerator->linkToRouteAbsolute('appointments.organizer_action.approve', ['token' => $approveToken]);
         $rejectUrl = $this->urlGenerator->linkToRouteAbsolute('appointments.organizer_action.reject', ['token' => $rejectToken]);
 
+        $customFields = $this->customFieldReader->read($userId, $pageId, $eventUri);
+
         $data = $this->templateRender->buildData(
             name: $attendeeName,
             email: $attendeeEmail,
@@ -53,13 +56,13 @@ class OrganizerNotifyService
             time: $appointmentTime,
             title: $appointmentTitle,
             orgName: $organizerName,
-            extra: [
+            extra: array_merge($customFields, [
                 'approve_url' => $approveUrl,
                 'reject_url' => $rejectUrl,
-            ],
+            ]),
         );
 
-        $rendered = $this->templateRender->render($userId, 'organizer_notify', $data);
+        $rendered = $this->templateRender->render($userId, 'organizer_notify', $data, $pageId);
 
         try {
             $message = $this->mailer->createMessage();

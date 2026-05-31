@@ -39,9 +39,10 @@ class BookingRejectedListener implements IEventListener
             time: '',
             title: '',
             orgName: $orgName,
+            extra: $event->getCustomFields(),
         );
 
-        $rendered = $this->templateRender->render($event->getUserId(), 'reject', $data);
+        $rendered = $this->templateRender->render($event->getUserId(), 'reject', $data, $event->getPageId());
 
         if (empty($event->getAttendeeEmail())) {
             return;

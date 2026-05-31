@@ -43,9 +43,10 @@ class BookingApprovedListener implements IEventListener
             time: '',
             title: '',
             orgName: $orgName,
+            extra: $event->getCustomFields(),
         );
 
-        $rendered = $this->templateRender->render($event->getUserId(), 'final_confirm', $data);
+        $rendered = $this->templateRender->render($event->getUserId(), 'final_confirm', $data, $event->getPageId());
 
         try {
             $message = $this->mailer->createMessage();

@@ -6,7 +6,7 @@ namespace OCA\Appointments\Service;
 
 use OCA\Appointments\Db\MailTemplate;
 use OCA\Appointments\Db\MailTemplateMapper;
-use OCP\AppFramework\Db\DoesNotExistException;
+use OCA\Appointments\Db\TemplateAssignmentMapper;
 use OCP\IURLGenerator;
 
 class TemplateRenderService
@@ -37,6 +37,7 @@ class TemplateRenderService
 
     public function __construct(
         private readonly MailTemplateMapper $mapper,
+        private readonly TemplateAssignmentMapper $assignmentMapper,
         private readonly PlaceholderResolver $resolver,
         private readonly IURLGenerator $urlGenerator,
     ) {
@@ -44,14 +45,18 @@ class TemplateRenderService
 
     /**
      * Render a template for the given type.
-     * Falls back to system default when no user template exists.
+     *
+     * Fallback chain:
+     *   1. Template explicitly assigned to this page+type
+     *   2. (legacy) first user template of this type
+     *   3. System default
      *
      * @param array<string,string> $data
      * @return array{subject:string,body:string}
      */
-    public function render(string $userId, string $type, array $data): array
+    public function render(string $userId, string $type, array $data, string $pageId = ''): array
     {
-        $tpl = $this->loadTemplate($userId, $type);
+        $tpl = $this->loadTemplate($userId, $type, $pageId);
         return [
             'subject' => $this->resolver->resolve($tpl['subject'], $data),
             'body' => $this->resolver->resolve($tpl['body'], $data),
@@ -59,9 +64,23 @@ class TemplateRenderService
     }
 
     /** @return array{subject:string,body:string} */
-    private function loadTemplate(string $userId, string $type): array
+    private function loadTemplate(string $userId, string $type, string $pageId = ''): array
     {
         try {
+            // 1. Page-specific assignment
+            if ($pageId !== '') {
+                $assignedId = $this->assignmentMapper->resolveTemplateId($userId, $pageId, $type);
+                if ($assignedId !== null) {
+                    try {
+                        $tpl = $this->mapper->findByIdAndUser($assignedId, $userId);
+                        return ['subject' => $tpl->getSubject(), 'body' => $tpl->getBody()];
+                    } catch (\Exception) {
+                        // assigned template was deleted — fall through
+                    }
+                }
+            }
+
+            // 2. Legacy: first user template of this type
             $templates = $this->mapper->findByUserAndType($userId, $type);
             if (!empty($templates)) {
                 $tpl = $templates[0];
@@ -70,6 +89,8 @@ class TemplateRenderService
         } catch (\Exception) {
             // fall through to default
         }
+
+        // 3. System default
         return self::DEFAULTS[$type] ?? ['subject' => '', 'body' => ''];
     }
 

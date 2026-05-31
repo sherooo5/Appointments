@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\Appointments\Migration;
+
+use OCP\DB\ISchemaWrapper;
+use OCP\DB\Types;
+use OCP\Migration\IOutput;
+use OCP\Migration\SimpleMigrationStep;
+
+class Version020801Date20260523 extends SimpleMigrationStep
+{
+    public function changeSchema(IOutput $output, \Closure $schemaClosure, array $options): ?ISchemaWrapper
+    {
+        /** @var ISchemaWrapper $schema */
+        $schema = $schemaClosure();
+
+        // --- appt_template_assignments ---
+        // Maps an appointment page + template type to a specific user mail template.
+        // Fallback chain when no row exists: system default template.
+        if (!$schema->hasTable('appt_template_assignments')) {
+            $table = $schema->createTable('appt_template_assignments');
+            $table->addColumn('id', Types::BIGINT, ['autoincrement' => true, 'notnull' => true, 'unsigned' => true]);
+            $table->addColumn('user_id', Types::STRING, ['notnull' => true, 'length' => 64]);
+            $table->addColumn('page_id', Types::STRING, ['notnull' => true, 'length' => 64]);
+            $table->addColumn('type', Types::STRING, ['notnull' => true, 'length' => 32]);
+            $table->addColumn('template_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
+            $table->setPrimaryKey(['id']);
+            $table->addUniqueIndex(['user_id', 'page_id', 'type'], 'appt_tpl_assign_unique_idx');
+            $table->addIndex(['user_id', 'page_id'], 'appt_tpl_assign_page_idx');
+        }
+
+        return $schema;
+    }
+}

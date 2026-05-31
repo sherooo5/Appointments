@@ -8,6 +8,7 @@ use OCP\EventDispatcher\Event;
 
 class BookingApprovedEvent extends Event
 {
+    /** @param array<string,string> $customFields */
     public function __construct(
         private readonly string $userId,
         private readonly string $pageId,
@@ -15,6 +16,7 @@ class BookingApprovedEvent extends Event
         private readonly string $attendeeEmail,
         private readonly string $attendeeName,
         private readonly string $dateTime = '',
+        private readonly array $customFields = [],
     ) {
         parent::__construct();
     }
@@ -25,4 +27,6 @@ class BookingApprovedEvent extends Event
     public function getAttendeeEmail(): string { return $this->attendeeEmail; }
     public function getAttendeeName(): string { return $this->attendeeName; }
     public function getDateTime(): string { return $this->dateTime; }
+    /** @return array<string,string> */
+    public function getCustomFields(): array { return $this->customFields; }
 }

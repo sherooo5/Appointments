@@ -6,6 +6,7 @@ namespace OCA\Appointments\Controller;
 
 use OCA\Appointments\Db\MailTemplate;
 use OCA\Appointments\Db\MailTemplateMapper;
+use OCA\Appointments\Db\TemplateAssignmentMapper;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -18,6 +19,7 @@ class TemplateController extends Controller
     public function __construct(
         IRequest $request,
         private readonly MailTemplateMapper $mapper,
+        private readonly TemplateAssignmentMapper $assignmentMapper,
         private readonly IUserSession $userSession,
     ) {
         parent::__construct('appointments', $request);
@@ -81,8 +83,52 @@ class TemplateController extends Controller
     #[NoAdminRequired]
     public function destroy(int $id): JSONResponse
     {
-        $this->mapper->deleteByIdAndUser($id, $this->userId());
+        $userId = $this->userId();
+        // Remove any page assignments pointing at this template first
+        $this->assignmentMapper->deleteByTemplateId($userId, $id);
+        $this->mapper->deleteByIdAndUser($id, $userId);
         return new JSONResponse(['deleted' => $id]);
+    }
+
+    /**
+     * List template assignments for a page as a type => template_id map.
+     * @NoAdminRequired
+     */
+    #[NoAdminRequired]
+    public function assignments(string $pageId): JSONResponse
+    {
+        $map = [];
+        foreach ($this->assignmentMapper->findByPage($this->userId(), $pageId) as $a) {
+            $map[$a->getType()] = $a->getTemplateId();
+        }
+        return new JSONResponse($map);
+    }
+
+    /**
+     * Set (or clear with template_id=0) the assignment for a page+type.
+     * @NoAdminRequired
+     */
+    #[NoAdminRequired]
+    public function setAssignment(string $pageId): JSONResponse
+    {
+        $type = (string)$this->request->getParam('type', '');
+        $templateId = (int)$this->request->getParam('template_id', 0);
+
+        if (!in_array($type, MailTemplate::ALL_TYPES, true)) {
+            return new JSONResponse(['error' => 'Invalid template type.'], 400);
+        }
+
+        // If a concrete template is given, verify ownership
+        if ($templateId !== 0) {
+            try {
+                $this->mapper->findByIdAndUser($templateId, $this->userId());
+            } catch (DoesNotExistException) {
+                return new JSONResponse(['error' => 'Template not found.'], 404);
+            }
+        }
+
+        $this->assignmentMapper->setAssignment($this->userId(), $pageId, $type, $templateId);
+        return new JSONResponse(['page_id' => $pageId, 'type' => $type, 'template_id' => $templateId]);
     }
 
     private function serialize(MailTemplate $t): array

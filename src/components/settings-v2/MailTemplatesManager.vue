@@ -18,7 +18,12 @@ const PLACEHOLDERS = [
 	'{{org_name}}', '{{confirm_url}}', '{{approve_url}}', '{{reject_url}}', '{{pending_url}}',
 ]
 
+const props = defineProps({
+	pageId: {type: String, required: true},
+})
+
 const templates = ref([])
+const assignments = ref({}) // type => template_id
 const loading = ref(false)
 const showModal = ref(false)
 const editTarget = ref(null) // null = create, object = edit
@@ -28,8 +33,12 @@ const form = ref({name: '', type: 'attendee_confirm', subject: '', body: ''})
 const load = async () => {
 	loading.value = true
 	try {
-		const res = await axios.get(generateUrl('/apps/appointments/templates'))
-		templates.value = res.data
+		const [tplRes, asgRes] = await Promise.all([
+			axios.get(generateUrl('/apps/appointments/templates')),
+			axios.get(generateUrl('/apps/appointments/pages/' + props.pageId + '/template-assignments')),
+		])
+		templates.value = tplRes.data
+		assignments.value = asgRes.data || {}
 	} catch (e) {
 		showError(t('appointments', 'Could not load templates'))
 	} finally {
@@ -38,6 +47,29 @@ const load = async () => {
 }
 
 onMounted(load)
+
+// Templates available for a given type, as dropdown options (0 = system default)
+const templatesForType = (type) => [
+	{value: 0, label: t('appointments', 'System default')},
+	...templates.value
+		.filter(t => t.type === type)
+		.map(t => ({value: t.id, label: t.name})),
+]
+
+const assignedValue = (type) => assignments.value[type] ?? 0
+
+const setAssignment = async (type, templateId) => {
+	try {
+		await axios.post(
+			generateUrl('/apps/appointments/pages/' + props.pageId + '/template-assignments'),
+			{type, template_id: templateId},
+		)
+		assignments.value = {...assignments.value, [type]: templateId}
+		showSuccess(t('appointments', 'Assignment saved'))
+	} catch (e) {
+		showError(t('appointments', 'Could not save assignment'))
+	}
+}
 
 const openCreate = () => {
 	editTarget.value = null
@@ -87,7 +119,7 @@ const insertPlaceholder = (ph) => {
 const typeLabel = (type) => TEMPLATE_TYPES.find(t => t.value === type)?.label ?? type
 
 // Note: kept in script to avoid literal {{ }} breaking the Vue template parser
-const helpText = t('appointments', 'Create and manage custom email templates. Use placeholders like {name} for dynamic content. If no template is assigned, a built-in default is used.')
+const helpText = t('appointments', 'Create and manage custom email templates. Use the placeholder buttons in the editor to insert dynamic content. If no template is assigned, a built-in default is used.')
 </script>
 
 <template>
@@ -120,6 +152,24 @@ const helpText = t('appointments', 'Create and manage custom email templates. Us
 		<NcButton class="ps-vert-spacing" type="secondary" @click="openCreate">
 			{{ t('appointments', '+ Add Template') }}
 		</NcButton>
+
+		<div class="appt-tpl-assign">
+			<h4 class="appt-tpl-assign-title">{{ t('appointments', 'Templates used on this page') }}</h4>
+			<p class="ps-help-text">
+				{{ t('appointments', 'Choose which template is used for each email of this page. "System default" uses the built-in text.') }}
+			</p>
+			<div v-for="tt in TEMPLATE_TYPES" :key="tt.value" class="appt-tpl-assign-row">
+				<label class="appt-tpl-assign-label">{{ tt.label }}</label>
+				<select
+						class="appt-tpl-assign-select"
+						:value="assignedValue(tt.value)"
+						@change="setAssignment(tt.value, Number($event.target.value))">
+					<option v-for="opt in templatesForType(tt.value)" :key="opt.value" :value="opt.value">
+						{{ opt.label }}
+					</option>
+				</select>
+			</div>
+		</div>
 
 		<NcModal v-if="showModal" @close="showModal=false" :name="editTarget ? t('appointments','Edit Template') : t('appointments','New Template')" size="large">
 			<div class="appt-tpl-modal">
@@ -218,5 +268,27 @@ const helpText = t('appointments', 'Create and manage custom email templates. Us
 }
 .appt-ph-chip:hover {
 	background: var(--color-primary-light);
+}
+.appt-tpl-assign {
+	margin-top: 1.5em;
+	padding-top: 1em;
+	border-top: 1px solid var(--color-border);
+}
+.appt-tpl-assign-title {
+	margin-bottom: .25em;
+}
+.appt-tpl-assign-row {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+	margin-bottom: .5rem;
+}
+.appt-tpl-assign-label {
+	flex: 1 1 50%;
+	font-size: .9em;
+}
+.appt-tpl-assign-select {
+	flex: 1 1 50%;
+	min-height: 34px;
 }
 </style>

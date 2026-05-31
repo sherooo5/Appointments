@@ -198,7 +198,7 @@ const handleCKey = () => {
 							<h4 class="ps-section-subtitle">
 								{{ t('appointments', 'Customize the emails sent during the booking process') }}
 							</h4>
-							<MailTemplatesManager/>
+							<MailTemplatesManager :page-id="pageId"/>
 						</NcAppSettingsSection>
 
 						<NcAppSettingsSection

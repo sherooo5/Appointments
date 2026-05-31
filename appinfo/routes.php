@@ -43,6 +43,10 @@ return [
 		['name' => 'template#update',  'url' => '/templates/{id}', 'verb' => 'PUT'],
 		['name' => 'template#destroy', 'url' => '/templates/{id}', 'verb' => 'DELETE'],
 
+		// --- Template assignments per page ---
+		['name' => 'template#assignments',   'url' => '/pages/{pageId}/template-assignments', 'verb' => 'GET'],
+		['name' => 'template#setAssignment', 'url' => '/pages/{pageId}/template-assignments', 'verb' => 'POST'],
+
 		// --- Custom fields (authenticated, REST) ---
 		['name' => 'custom_field#index',   'url' => '/pages/{pageId}/fields',      'verb' => 'GET'],
 		['name' => 'custom_field#create',  'url' => '/pages/{pageId}/fields',      'verb' => 'POST'],

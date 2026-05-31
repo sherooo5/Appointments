@@ -21,6 +21,7 @@ class ApprovalService
         private readonly PendingActionMapper $pendingMapper,
         private readonly BackendManager $backendManager,
         private readonly BackendUtils $utils,
+        private readonly EventCustomFieldReader $customFieldReader,
         private readonly IEventDispatcher $dispatcher,
         private readonly LoggerInterface $logger,
     ) {
@@ -56,6 +57,10 @@ class ApprovalService
             throw new \RuntimeException('Could not update calendar event.');
         }
 
+        // Event still exists (promoted to CONFIRMED) — read its custom fields
+        $customFields = $this->customFieldReader->read(
+            $pending->getUserId(), $pending->getPageId(), $pending->getEventUri());
+
         $this->pendingMapper->invalidateByEventUri($pending->getEventUri());
 
         $this->dispatcher->dispatch(BookingApprovedEvent::class, new BookingApprovedEvent(
@@ -65,6 +70,7 @@ class ApprovalService
             attendeeEmail: $attendeeEmail ?: ($pending->getAttendeeEmail() ?? ''),
             attendeeName: $attendeeName ?: ($pending->getAttendeeName() ?? ''),
             dateTime: $dateTime ?? '',
+            customFields: $customFields,
         ));
     }
 
@@ -86,6 +92,10 @@ class ApprovalService
         }
 
         HintVar::setHint(HintVar::APPT_CANCEL);
+
+        // Read custom fields BEFORE deleting the event (they vanish with it)
+        $customFields = $this->customFieldReader->read(
+            $pending->getUserId(), $pending->getPageId(), $pending->getEventUri());
 
         $settings = $this->utils->getUserSettings();
         $otherCalId = $settings[BackendUtils::CLS_DEST_ID] ?? '-1';
@@ -114,6 +124,7 @@ class ApprovalService
             eventUri: $pending->getEventUri(),
             attendeeEmail: $pending->getAttendeeEmail() ?? '',
             attendeeName: $pending->getAttendeeName() ?? '',
+            customFields: $customFields,
         ));
     }
 
