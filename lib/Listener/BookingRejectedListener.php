@@ -39,7 +39,7 @@ class BookingRejectedListener implements IEventListener
             time: '',
             title: '',
             orgName: $orgName,
-            extra: $event->getCustomFields(),
+            extra: array_merge($event->getCustomFields(), ['reject_reason' => $event->getReason()]),
         );
 
         $rendered = $this->templateRender->render($event->getUserId(), 'reject', $data, $event->getPageId());

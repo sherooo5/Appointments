@@ -40,6 +40,18 @@ style('appointments', 'main');
 						</button>
 					</td>
 				</tr>
+				<?php if (!empty($item['date_time']) || !empty($item['fields'])): ?>
+				<tr class="appt-pending-details">
+					<td colspan="5">
+						<?php if (!empty($item['date_time'])): ?>
+							<span class="appt-detail"><strong><?php p($l->t('Appointment')); ?>:</strong> <?php p($item['date_time']); ?></span>
+						<?php endif; ?>
+						<?php foreach (($item['fields'] ?? []) as $key => $val): ?>
+							<span class="appt-detail"><strong><?php p(ucfirst(str_replace('_', ' ', $key))); ?>:</strong> <?php p($val); ?></span>
+						<?php endforeach; ?>
+					</td>
+				</tr>
+				<?php endif; ?>
 				<?php endforeach; ?>
 				</tbody>
 			</table>
@@ -54,6 +66,9 @@ style('appointments', 'main');
 .appt-pending-table td { padding:.5rem .75rem; border-bottom:1px solid var(--color-border); text-align:left; }
 .appt-pending-table th { border-bottom-width:2px; font-weight:600; }
 .appt-pending-actions { display:flex; gap:.5rem; }
+.appt-pending-details td { border-bottom:1px solid var(--color-border); padding-top:0; }
+.appt-pending-details .appt-detail { display:inline-block; margin-right:1.5rem; font-size:.9em; color:var(--color-text-maxcontrast); }
+.appt-pending-details .appt-detail strong { color:var(--color-main-text); font-weight:600; }
 .appt-btn-approve { background:var(--color-success,#46ba61); color:#fff; border:none; border-radius:var(--border-radius); padding:.35rem .9rem; cursor:pointer; }
 .appt-btn-reject  { background:var(--color-error,#e9322d);   color:#fff; border:none; border-radius:var(--border-radius); padding:.35rem .9rem; cursor:pointer; }
 </style>

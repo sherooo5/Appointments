@@ -38,6 +38,7 @@ return [
 
 		// --- Pending overview (authenticated) ---
 		['name' => 'pending_overview#index',   'url' => '/pending',          'verb' => 'GET'],
+		['name' => 'pending_overview#count',   'url' => '/pending/count',    'verb' => 'GET'],
 		['name' => 'pending_overview#approve', 'url' => '/pending/approve',  'verb' => 'POST'],
 		['name' => 'pending_overview#reject',  'url' => '/pending/reject',   'verb' => 'POST'],
 

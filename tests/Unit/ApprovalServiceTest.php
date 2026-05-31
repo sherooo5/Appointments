@@ -189,4 +189,40 @@ class ApprovalServiceTest extends TestCase
 
         $this->service->reject('tok');
     }
+
+    public function testRejectReasonIsForwardedWhenEnabled()
+    {
+        $p = $this->organizerAction(PendingAction::ACTION_REJECT);
+        $this->pendingMapper->method('findByToken')->willReturn($p);
+        $this->utils->method('getMainCalId')->willReturn('42');
+        $this->utils->method('getUserSettings')->willReturn([
+            BackendUtils::CLS_DEST_ID => '-1',
+            BackendUtils::ORG_REJECT_REASON_ENABLED => true,
+        ]);
+        $this->bc->method('deleteCalendarObject')->willReturn([0, '', '', 'UTC', '']);
+
+        $this->dispatcher->expects($this->once())->method('dispatch')->with(
+            BookingRejectedEvent::class,
+            $this->callback(fn(BookingRejectedEvent $e) => $e->getReason() === 'fully booked')
+        );
+
+        $this->service->reject('tok', 'fully booked');
+    }
+
+    public function testRejectReasonIsDroppedWhenDisabled()
+    {
+        $p = $this->organizerAction(PendingAction::ACTION_REJECT);
+        $this->pendingMapper->method('findByToken')->willReturn($p);
+        $this->utils->method('getMainCalId')->willReturn('42');
+        // setting absent/false -> reason must be ignored
+        $this->utils->method('getUserSettings')->willReturn([BackendUtils::CLS_DEST_ID => '-1']);
+        $this->bc->method('deleteCalendarObject')->willReturn([0, '', '', 'UTC', '']);
+
+        $this->dispatcher->expects($this->once())->method('dispatch')->with(
+            BookingRejectedEvent::class,
+            $this->callback(fn(BookingRejectedEvent $e) => $e->getReason() === '')
+        );
+
+        $this->service->reject('tok', 'should be ignored');
+    }
 }

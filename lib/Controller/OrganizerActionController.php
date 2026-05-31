@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Appointments\Controller;
 
+use OCA\Appointments\Backend\BackendUtils;
 use OCA\Appointments\Db\PendingAction;
 use OCA\Appointments\Service\ApprovalService;
 use OCP\AppFramework\Controller;
@@ -21,6 +22,7 @@ class OrganizerActionController extends Controller
     public function __construct(
         IRequest $request,
         private readonly ApprovalService $approvalService,
+        private readonly BackendUtils $utils,
         private readonly IURLGenerator $urlGenerator,
         private readonly IL10N $l,
         private readonly LoggerInterface $logger,
@@ -93,7 +95,8 @@ class OrganizerActionController extends Controller
     public function reject(string $token): TemplateResponse
     {
         try {
-            $this->approvalService->reject($token);
+            $reason = trim((string)$this->request->getParam('reason', ''));
+            $this->approvalService->reject($token, $reason);
             return $this->result('rejected', $this->l->t('The appointment has been rejected. The attendee will receive a rejection email.'));
         } catch (\RuntimeException $e) {
             $this->logger->info('OrganizerActionController::reject failed: ' . $e->getMessage());
@@ -114,12 +117,20 @@ class OrganizerActionController extends Controller
             ? 'appointments.organizer_action.approve'
             : 'appointments.organizer_action.reject';
 
+        // Is the reject-reason box enabled for this booking's page?
+        $reasonEnabled = false;
+        if ($action === PendingAction::ACTION_REJECT
+            && $this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId()) !== false) {
+            $reasonEnabled = !empty($this->utils->getUserSettings()[BackendUtils::ORG_REJECT_REASON_ENABLED]);
+        }
+
         // RENDER_AS_BLANK: the template is a self-contained HTML document, so it
         // must NOT be wrapped in Nextcloud's base layout (would double <html>).
         return new TemplateResponse('appointments', 'organizer_action_confirm', [
             'action' => $action,
             'attendee_name' => $pending->getAttendeeName() ?? '',
             'attendee_email' => $pending->getAttendeeEmail() ?? '',
+            'reason_enabled' => $reasonEnabled,
             'post_url' => $this->urlGenerator->linkToRoute($routeName, ['token' => $token]),
         ], TemplateResponse::RENDER_AS_BLANK);
     }

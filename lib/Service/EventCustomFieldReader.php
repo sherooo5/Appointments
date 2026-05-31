@@ -60,4 +60,47 @@ class EventCustomFieldReader
             return [];
         }
     }
+
+    /**
+     * Load a booking's localized date/time and custom field values in one pass.
+     *
+     * @return array{date_time: string, fields: array<string,string>}
+     */
+    public function readInfo(string $userId, string $pageId, string $eventUri): array
+    {
+        $empty = ['date_time' => '', 'fields' => []];
+        try {
+            $bc = $this->backendManager->getConnector();
+            $this->utils->loadSettingsForUserAndPage($userId, $pageId);
+
+            $otherCalId = '-1';
+            $calId = $this->utils->getMainCalId($userId, $bc, $otherCalId);
+            if ($calId === '-1') {
+                return $empty;
+            }
+
+            $data = $bc->getObjectData($calId, $eventUri);
+            if ($data === null && $otherCalId !== '-1') {
+                $data = $bc->getObjectData($otherCalId, $eventUri);
+            }
+            if ($data === null) {
+                return $empty;
+            }
+
+            $vo = Reader::read($data);
+            if (!($vo instanceof VCalendar) || !isset($vo->VEVENT)) {
+                return $empty;
+            }
+
+            // dataApptGetInfo returns [date_time, state, name, email]
+            $info = $this->utils->dataApptGetInfo($data);
+            return [
+                'date_time' => $info[0] ?? '',
+                'fields' => $this->resolver->extractCustomFieldData($vo->VEVENT),
+            ];
+        } catch (\Throwable $e) {
+            $this->logger->warning('EventCustomFieldReader::readInfo: ' . $e->getMessage());
+            return $empty;
+        }
+    }
 }

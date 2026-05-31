@@ -16,6 +16,7 @@ class BookingRejectedEvent extends Event
         private readonly string $attendeeEmail,
         private readonly string $attendeeName,
         private readonly array $customFields = [],
+        private readonly string $reason = '',
     ) {
         parent::__construct();
     }
@@ -27,4 +28,5 @@ class BookingRejectedEvent extends Event
     public function getAttendeeName(): string { return $this->attendeeName; }
     /** @return array<string,string> */
     public function getCustomFields(): array { return $this->customFields; }
+    public function getReason(): string { return $this->reason; }
 }

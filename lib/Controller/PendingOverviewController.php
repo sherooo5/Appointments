@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace OCA\Appointments\Controller;
 
+use OCA\Appointments\Backend\BackendUtils;
 use OCA\Appointments\Db\PendingActionMapper;
 use OCA\Appointments\Service\ApprovalService;
+use OCA\Appointments\Service\EventCustomFieldReader;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -20,6 +22,8 @@ class PendingOverviewController extends Controller
         IRequest $request,
         private readonly PendingActionMapper $pendingMapper,
         private readonly ApprovalService $approvalService,
+        private readonly BackendUtils $utils,
+        private readonly EventCustomFieldReader $customFieldReader,
         private readonly IUserSession $userSession,
         private readonly LoggerInterface $logger,
     ) {
@@ -35,6 +39,9 @@ class PendingOverviewController extends Controller
         $userId = $this->userSession->getUser()?->getUID() ?? '';
         $pending = $this->pendingMapper->findPendingByUser($userId);
 
+        // Cache the "show details" flag per page so we load each page's settings once
+        $detailsByPage = [];
+
         // Deduplicate by event_uri — one entry per booking (approve token)
         $seen = [];
         $items = [];
@@ -43,20 +50,70 @@ class PendingOverviewController extends Controller
             $uri = $p->getEventUri();
             if (isset($seen[$uri])) continue;
             $seen[$uri] = true;
-            $items[] = [
+
+            $pageId = $p->getPageId();
+            $item = [
                 'id'             => $p->getId(),
                 'attendee_name'  => $p->getAttendeeName(),
                 'attendee_email' => $p->getAttendeeEmail(),
-                'page_id'        => $p->getPageId(),
-                'event_uri'      => $p->getEventUri(),
+                'page_id'        => $pageId,
+                'event_uri'      => $uri,
                 'created_at'     => $p->getCreatedAt(),
                 'expires_at'     => $p->getExpiresAt(),
                 'approve_token'  => $p->getToken(),
+                'date_time'      => '',
+                'fields'         => [],
             ];
+
+            // Enrich with date/time + custom fields if the page opted in
+            if (!isset($detailsByPage[$pageId])) {
+                $detailsByPage[$pageId] = $this->utils->loadSettingsForUserAndPage($userId, $pageId)
+                    && !empty($this->utils->getUserSettings()[BackendUtils::ORG_PENDING_DETAILS_ENABLED]);
+            }
+            if ($detailsByPage[$pageId]) {
+                $info = $this->customFieldReader->readInfo($userId, $pageId, $uri);
+                $item['date_time'] = $info['date_time'];
+                $item['fields'] = $info['fields'];
+            }
+
+            $items[] = $item;
         }
 
         return new TemplateResponse('appointments', 'pending_overview', [
             'pending_items' => $items,
+        ]);
+    }
+
+    /**
+     * Pending count + whether the navigation badge is enabled on any page.
+     * @NoAdminRequired
+     */
+    #[NoAdminRequired]
+    public function count(): JSONResponse
+    {
+        $userId = $this->userSession->getUser()?->getUID() ?? '';
+        $pending = $this->pendingMapper->findPendingByUser($userId);
+
+        $seen = [];
+        $count = 0;
+        $badgePages = [];
+        foreach ($pending as $p) {
+            if ($p->getAction() !== 'approve') continue;
+            $uri = $p->getEventUri();
+            if (isset($seen[$uri])) continue;
+            $seen[$uri] = true;
+            $count++;
+
+            $pageId = $p->getPageId();
+            if (!array_key_exists($pageId, $badgePages)) {
+                $badgePages[$pageId] = $this->utils->loadSettingsForUserAndPage($userId, $pageId)
+                    && !empty($this->utils->getUserSettings()[BackendUtils::ORG_NAV_BADGE_ENABLED]);
+            }
+        }
+
+        return new JSONResponse([
+            'count' => $count,
+            'show_badge' => in_array(true, $badgePages, true),
         ]);
     }
 

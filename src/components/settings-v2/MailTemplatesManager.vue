@@ -16,6 +16,7 @@ const TEMPLATE_TYPES = [
 const PLACEHOLDERS = [
 	'{{name}}', '{{email}}', '{{date}}', '{{time}}', '{{title}}',
 	'{{org_name}}', '{{confirm_url}}', '{{approve_url}}', '{{reject_url}}', '{{pending_url}}',
+	'{{reject_reason}}',
 ]
 
 const props = defineProps({

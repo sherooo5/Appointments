@@ -27,7 +27,7 @@ class TemplateRenderService
         ],
         MailTemplate::TYPE_REJECT => [
             'subject' => 'Your appointment request could not be accepted',
-            'body' => "Hello {{name}},\n\nUnfortunately we cannot accept your appointment request for {{title}} on {{date}} at {{time}}.\n\nKind regards,\n{{org_name}}",
+            'body' => "Hello {{name}},\n\nUnfortunately we cannot accept your appointment request for {{title}} on {{date}} at {{time}}.\n\n{{reject_reason}}\n\nKind regards,\n{{org_name}}",
         ],
         MailTemplate::TYPE_THANKS_PAGE => [
             'subject' => '',

@@ -83,7 +83,7 @@ class ApprovalService
      *
      * @throws \RuntimeException on invalid/expired token or CalDAV failure
      */
-    public function reject(string $token): void
+    public function reject(string $token, string $reason = ''): void
     {
         $pending = $this->loadAndValidate($token, PendingAction::ACTION_REJECT);
 
@@ -95,6 +95,11 @@ class ApprovalService
 
         if ($calId === '-1') {
             throw new \RuntimeException('Organizer calendar not found.');
+        }
+
+        // Only honour a reason if the page has the feature enabled (defense in depth)
+        if (empty($this->utils->getUserSettings()[BackendUtils::ORG_REJECT_REASON_ENABLED])) {
+            $reason = '';
         }
 
         // Suppress DavListener email — BookingRejectedListener sends the
@@ -133,6 +138,7 @@ class ApprovalService
             attendeeEmail: $pending->getAttendeeEmail() ?? '',
             attendeeName: $pending->getAttendeeName() ?? '',
             customFields: $customFields,
+            reason: $reason,
         ));
     }
 

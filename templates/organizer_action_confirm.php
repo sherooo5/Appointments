@@ -4,7 +4,9 @@
 /** @var string $action */        // 'approve' | 'reject'
 /** @var string $attendee_name */
 /** @var string $attendee_email */
+/** @var bool $reason_enabled */
 /** @var string $post_url */
+$reason_enabled = !empty($reason_enabled);
 
 $isApprove = $action === 'approve';
 $accent = $isApprove ? '#46ba61' : '#e9322d';
@@ -31,6 +33,8 @@ $intro = $isApprove
         .who { color: #333; font-weight: 600; }
         button { margin-top: 1.5rem; background: <?php p($accent); ?>; color: #fff; border: none; border-radius: 6px; padding: .7rem 2rem; font-size: 1rem; cursor: pointer; }
         button:hover { filter: brightness(.95); }
+        textarea { width: 100%; box-sizing: border-box; margin-top: 1rem; min-height: 80px; padding: .5rem; border: 1px solid #ccc; border-radius: 6px; font: inherit; resize: vertical; }
+        label.reason { display: block; text-align: left; font-size: .85rem; color: #666; margin-top: 1rem; }
     </style>
 </head>
 <body>
@@ -41,6 +45,10 @@ $intro = $isApprove
     <?php endif; ?>
     <p><?php p($intro); ?></p>
     <form method="post" action="<?php p($post_url); ?>">
+        <?php if (!$isApprove && $reason_enabled): ?>
+            <label class="reason" for="reason"><?php p($l->t('Reason (optional, included in the email to the attendee):')); ?></label>
+            <textarea id="reason" name="reason" maxlength="1000"></textarea>
+        <?php endif; ?>
         <button type="submit"><?php p($buttonLabel); ?></button>
     </form>
 </div>

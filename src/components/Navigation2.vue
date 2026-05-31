@@ -19,9 +19,11 @@ import {
 	NcAppNavigation,
 	NcAppNavigationItem,
 	NcAppNavigationNew,
+	NcCounterBubble,
 	NcLoadingIcon
 } from "@nextcloud/vue";
 import {generateUrl} from '@nextcloud/router'
+import axios from '@nextcloud/axios'
 import {usePagesStore} from "../stores/pages";
 import PageUrlModal from "./modals/PageUrlModal.vue";
 import {MODAL} from "../use/constants";
@@ -37,8 +39,21 @@ const showPageUrlData = ref(null)
 
 const pagesStore = usePagesStore()
 
+const pendingCount = ref(0)
+const showPendingBadge = ref(false)
+
+const loadPendingCount = () => {
+	axios.get(generateUrl('/apps/appointments/pending/count'))
+		.then(res => {
+			pendingCount.value = res.data?.count ?? 0
+			showPendingBadge.value = !!res.data?.show_badge
+		})
+		.catch(() => { /* badge is best-effort, ignore errors */ })
+}
+
 onMounted(() => {
 	pagesStore.getAllPages(LOADING_PAGES)
+	loadPendingCount()
 })
 
 const handleShowPageUrl = (pageId, label) => {
@@ -211,6 +226,9 @@ const handleActionsMenu = (pageId, evt) => {
 					:href="generateUrl('/apps/appointments/pending')">
 				<template #icon>
 					<IconClockAlert :size="20"/>
+				</template>
+				<template v-if="showPendingBadge && pendingCount > 0" #counter>
+					<NcCounterBubble :count="pendingCount"/>
 				</template>
 			</NcAppNavigationItem>
 
