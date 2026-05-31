@@ -62,7 +62,9 @@ class Version020800Date20260521 extends SimpleMigrationStep
             $table->addColumn('field_type', Types::STRING, ['notnull' => true, 'length' => 32]);
             // types: text | dropdown | checkbox | date
             $table->addColumn('label', Types::STRING, ['notnull' => true, 'length' => 255]);
-            $table->addColumn('required', Types::BOOLEAN, ['notnull' => true, 'default' => false]);
+            // NB: Nextcloud's DB layer forbids BOOLEAN + NotNull (a false value
+            // cannot be stored), so boolean columns must be nullable with a default.
+            $table->addColumn('required', Types::BOOLEAN, ['notnull' => false, 'default' => false]);
             $table->addColumn('options', Types::TEXT, ['notnull' => false]);  // JSON for dropdown
             $table->addColumn('sort_order', Types::INTEGER, ['notnull' => true, 'default' => 0]);
             $table->setPrimaryKey(['id']);

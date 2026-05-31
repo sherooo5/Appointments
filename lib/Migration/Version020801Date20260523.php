@@ -26,7 +26,9 @@ class Version020801Date20260523 extends SimpleMigrationStep
             $table->addColumn('page_id', Types::STRING, ['notnull' => true, 'length' => 64]);
             $table->addColumn('type', Types::STRING, ['notnull' => true, 'length' => 32]);
             $table->addColumn('template_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
-            $table->setPrimaryKey(['id']);
+            // Explicit short PK name — the auto-generated one exceeds Nextcloud's
+            // 30-char identifier limit for this long table name.
+            $table->setPrimaryKey(['id'], 'appt_tpl_asgn_pk');
             $table->addUniqueIndex(['user_id', 'page_id', 'type'], 'appt_tpl_assign_unique_idx');
             $table->addIndex(['user_id', 'page_id'], 'appt_tpl_assign_page_idx');
         }
