@@ -44,7 +44,9 @@ class ApprovalService
             throw new \RuntimeException('Organizer calendar not found.');
         }
 
-        HintVar::setHint(HintVar::APPT_CONFIRM);
+        // Suppress DavListener email — BookingApprovedListener sends the
+        // customizable final_confirm template instead.
+        HintVar::setHint(HintVar::APPT_SUPPRESS);
 
         [$sts, $dateTime, $attendeeName, $attendeeEmail] = $bc->approveAttendee(
             $pending->getUserId(),
@@ -91,7 +93,9 @@ class ApprovalService
             throw new \RuntimeException('Organizer calendar not found.');
         }
 
-        HintVar::setHint(HintVar::APPT_CANCEL);
+        // Suppress DavListener email — BookingRejectedListener sends the
+        // customizable reject template instead.
+        HintVar::setHint(HintVar::APPT_SUPPRESS);
 
         // Read custom fields BEFORE deleting the event (they vanish with it)
         $customFields = $this->customFieldReader->read(
@@ -129,11 +133,31 @@ class ApprovalService
     }
 
     /**
+     * Validate a token (type/action/expiry) WITHOUT consuming it.
+     * Used to render the confirmation landing page for the mail link.
+     *
+     * @throws \RuntimeException
+     */
+    public function peek(string $token, string $expectedAction): PendingAction
+    {
+        return $this->validateToken($token, $expectedAction, false);
+    }
+
+    /**
      * Load, validate, and mark a pending action token as used.
      *
      * @throws \RuntimeException
      */
     private function loadAndValidate(string $token, string $expectedAction): PendingAction
+    {
+        return $this->validateToken($token, $expectedAction, true);
+    }
+
+    /**
+     * @param bool $markUsed  whether to consume the token on success
+     * @throws \RuntimeException
+     */
+    private function validateToken(string $token, string $expectedAction, bool $markUsed): PendingAction
     {
         try {
             $pending = $this->pendingMapper->findByToken($token);
@@ -155,8 +179,10 @@ class ApprovalService
             throw new \RuntimeException('Token has expired.');
         }
 
-        $pending->setStatus(PendingAction::STATUS_USED);
-        $this->pendingMapper->update($pending);
+        if ($markUsed) {
+            $pending->setStatus(PendingAction::STATUS_USED);
+            $this->pendingMapper->update($pending);
+        }
         return $pending;
     }
 }

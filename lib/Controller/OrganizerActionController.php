@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace OCA\Appointments\Controller;
 
+use OCA\Appointments\Db\PendingAction;
 use OCA\Appointments\Service\ApprovalService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IL10N;
 use OCP\IRequest;
+use OCP\IURLGenerator;
 use Psr\Log\LoggerInterface;
 
 class OrganizerActionController extends Controller
@@ -18,12 +21,47 @@ class OrganizerActionController extends Controller
     public function __construct(
         IRequest $request,
         private readonly ApprovalService $approvalService,
+        private readonly IURLGenerator $urlGenerator,
+        private readonly IL10N $l,
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct('appointments', $request);
     }
 
     /**
+     * Confirmation landing page for the approve link (GET — no state change).
+     * Safe against email clients / scanners that pre-fetch links.
+     *
+     * @PublicPage
+     * @NoCSRFRequired
+     * @NoAdminRequired
+     */
+    #[PublicPage]
+    #[NoCSRFRequired]
+    #[NoAdminRequired]
+    public function approveConfirm(string $token): TemplateResponse
+    {
+        return $this->confirmPage($token, PendingAction::ACTION_APPROVE);
+    }
+
+    /**
+     * Confirmation landing page for the reject link (GET — no state change).
+     *
+     * @PublicPage
+     * @NoCSRFRequired
+     * @NoAdminRequired
+     */
+    #[PublicPage]
+    #[NoCSRFRequired]
+    #[NoAdminRequired]
+    public function rejectConfirm(string $token): TemplateResponse
+    {
+        return $this->confirmPage($token, PendingAction::ACTION_REJECT);
+    }
+
+    /**
+     * Perform the approval (POST — triggered by the confirmation button).
+     *
      * @PublicPage
      * @NoCSRFRequired
      * @NoAdminRequired
@@ -35,20 +73,16 @@ class OrganizerActionController extends Controller
     {
         try {
             $this->approvalService->approve($token);
-            return new TemplateResponse('appointments', 'organizer_action_result', [
-                'action' => 'approved',
-                'message' => 'The appointment has been approved. The attendee will receive a confirmation email.',
-            ], 'base');
+            return $this->result('approved', $this->l->t('The appointment has been approved. The attendee will receive a confirmation email.'));
         } catch (\RuntimeException $e) {
             $this->logger->info('OrganizerActionController::approve failed: ' . $e->getMessage());
-            return new TemplateResponse('appointments', 'organizer_action_result', [
-                'action' => 'error',
-                'message' => $e->getMessage(),
-            ], 'base');
+            return $this->result('error', $e->getMessage());
         }
     }
 
     /**
+     * Perform the rejection (POST — triggered by the confirmation button).
+     *
      * @PublicPage
      * @NoCSRFRequired
      * @NoAdminRequired
@@ -60,16 +94,39 @@ class OrganizerActionController extends Controller
     {
         try {
             $this->approvalService->reject($token);
-            return new TemplateResponse('appointments', 'organizer_action_result', [
-                'action' => 'rejected',
-                'message' => 'The appointment has been rejected. The attendee will receive a rejection email.',
-            ], 'base');
+            return $this->result('rejected', $this->l->t('The appointment has been rejected. The attendee will receive a rejection email.'));
         } catch (\RuntimeException $e) {
             $this->logger->info('OrganizerActionController::reject failed: ' . $e->getMessage());
-            return new TemplateResponse('appointments', 'organizer_action_result', [
-                'action' => 'error',
-                'message' => $e->getMessage(),
-            ], 'base');
+            return $this->result('error', $e->getMessage());
         }
+    }
+
+    private function confirmPage(string $token, string $action): TemplateResponse
+    {
+        try {
+            $pending = $this->approvalService->peek($token, $action);
+        } catch (\RuntimeException $e) {
+            $this->logger->info('OrganizerActionController confirm page: ' . $e->getMessage());
+            return $this->result('error', $e->getMessage());
+        }
+
+        $routeName = $action === PendingAction::ACTION_APPROVE
+            ? 'appointments.organizer_action.approve'
+            : 'appointments.organizer_action.reject';
+
+        return new TemplateResponse('appointments', 'organizer_action_confirm', [
+            'action' => $action,
+            'attendee_name' => $pending->getAttendeeName() ?? '',
+            'attendee_email' => $pending->getAttendeeEmail() ?? '',
+            'post_url' => $this->urlGenerator->linkToRoute($routeName, ['token' => $token]),
+        ], 'base');
+    }
+
+    private function result(string $action, string $message): TemplateResponse
+    {
+        return new TemplateResponse('appointments', 'organizer_action_result', [
+            'action' => $action,
+            'message' => $message,
+        ], 'base');
     }
 }

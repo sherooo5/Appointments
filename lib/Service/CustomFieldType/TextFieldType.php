@@ -19,7 +19,11 @@ class TextFieldType implements CustomFieldTypeInterface
 
     public function sanitize(mixed $value): string
     {
-        return htmlspecialchars(trim((string) $value), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        // Values are stored as iCal X-APPT-FIELD-* properties and rendered into
+        // plain-text emails — strip tags and control chars, do NOT HTML-escape.
+        $str = strip_tags((string) $value);
+        $str = preg_replace('/[\x00-\x1F\x7F]/u', '', $str) ?? '';
+        return trim($str);
     }
 
     public function renderHtml(string $key, string $label, bool $required, ?string $options): string

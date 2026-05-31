@@ -11,6 +11,9 @@ class HintVar
     public const APPT_SKIP = 4;
     public const APPT_TYPE_CHANGE = 5;
     public const APPT_AUTO_CANCELL = 6;
+    // Organizer-approval mode: the calendar write must happen, but the fork's own
+    // template emails replace the DavListener notifications — suppress the latter.
+    public const APPT_SUPPRESS = 7;
 
     /** @type int $hint */
     private static $hint = self::APPT_NONE;

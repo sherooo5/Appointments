@@ -627,7 +627,10 @@ class PageController extends Controller
                 $initial_confirm = true;
 
                 if (!empty($settings[BackendUtils::ORG_APPROVAL_ENABLED])) {
-                    // Organizer-approval mode: keep slot TENTATIVE, notify organizer
+                    // Organizer-approval mode: keep slot TENTATIVE, notify organizer.
+                    // Suppress the DavListener email — the organizer notification is
+                    // sent by OrganizerNotifyService instead.
+                    HintVar::setHint(HintVar::APPT_SUPPRESS);
                     list($sts, $date_time, $attendeeName, $attendeeEmail)
                         = $this->bc->pendingApprovalAttendee($userId, $pageId, $cal_id, $uri);
 

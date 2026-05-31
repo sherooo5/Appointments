@@ -19,7 +19,10 @@ class DropdownFieldType implements CustomFieldTypeInterface
 
     public function sanitize(mixed $value): string
     {
-        return htmlspecialchars(trim((string) $value), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        // Stored in iCal and rendered into plain-text emails — strip, don't escape.
+        $str = strip_tags((string) $value);
+        $str = preg_replace('/[\x00-\x1F\x7F]/u', '', $str) ?? '';
+        return trim($str);
     }
 
     public function renderHtml(string $key, string $label, bool $required, ?string $options): string

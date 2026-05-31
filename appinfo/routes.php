@@ -29,8 +29,12 @@ return [
 		['name' => 'debug#index', 'url' => '/debug', 'verb' => 'POST'],
 
 		// --- Organizer approval (public, token-based) ---
-		['name' => 'organizer_action#approve', 'url' => '/approve/{token}', 'verb' => 'GET'],
-		['name' => 'organizer_action#reject',  'url' => '/reject/{token}',  'verb' => 'GET'],
+		// GET shows a confirmation landing page (no state change — safe against
+		// email link prefetching/scanners); POST performs the actual action.
+		['name' => 'organizer_action#approveConfirm', 'url' => '/approve/{token}', 'verb' => 'GET'],
+		['name' => 'organizer_action#approve',        'url' => '/approve/{token}', 'verb' => 'POST'],
+		['name' => 'organizer_action#rejectConfirm',  'url' => '/reject/{token}',  'verb' => 'GET'],
+		['name' => 'organizer_action#reject',         'url' => '/reject/{token}',  'verb' => 'POST'],
 
 		// --- Pending overview (authenticated) ---
 		['name' => 'pending_overview#index',   'url' => '/pending',          'verb' => 'GET'],

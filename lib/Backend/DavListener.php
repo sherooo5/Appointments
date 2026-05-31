@@ -1223,16 +1223,20 @@ class DavListener implements IEventListener
             );
         }
 
-        try {
-            $mailer->send($msg);
-        } catch (\Exception $e) {
-            $this->logger->error("Can not send email to " . $to_email);
-            $this->logger->error($e->getMessage());
-            return;
+        // In organizer-approval mode the fork sends its own template emails;
+        // skip the DavListener attendee notification to avoid duplicates.
+        if ($hint !== HintVar::APPT_SUPPRESS) {
+            try {
+                $mailer->send($msg);
+            } catch (\Exception $e) {
+                $this->logger->error("Can not send email to " . $to_email);
+                $this->logger->error($e->getMessage());
+                return;
+            }
         }
 
         // Email the Organizer
-        if (!empty($om_prefix) && isset($om_info)) {
+        if ($hint !== HintVar::APPT_SUPPRESS && !empty($om_prefix) && isset($om_info)) {
             // $om_info should have attendee info separated by \n
             $oma = explode("\n", $om_info);
             // At least two parts (name and email, [phone optional])
