@@ -37,6 +37,8 @@ class ApprovalServiceTest extends TestCase
 
         $this->backendManager->method('getConnector')->willReturn($this->bc);
         $this->reader->method('read')->willReturn([]);
+        // default: page settings load fine (the normal case)
+        $this->utils->method('loadSettingsForUserAndPage')->willReturn(true);
 
         $this->service = new ApprovalService(
             $this->pendingMapper,
@@ -132,6 +134,23 @@ class ApprovalServiceTest extends TestCase
             ->with(BookingApprovedEvent::class, $this->isInstanceOf(BookingApprovedEvent::class));
 
         $this->service->approve('tok');
+    }
+
+    public function testApproveThrowsGracefullyWhenPageSettingsMissing()
+    {
+        // A token may outlive its page (e.g. page deleted). Must raise a
+        // RuntimeException (-> friendly error page), not an uncaught exception.
+        $utils = $this->createMock(BackendUtils::class);
+        $utils->method('loadSettingsForUserAndPage')->willReturn(false);
+        $service = new ApprovalService(
+            $this->pendingMapper, $this->backendManager, $utils,
+            $this->reader, $this->dispatcher, $this->createMock(LoggerInterface::class)
+        );
+        $this->pendingMapper->method('findByToken')
+            ->willReturn($this->organizerAction(PendingAction::ACTION_APPROVE));
+
+        $this->expectException(\RuntimeException::class);
+        $service->approve('tok');
     }
 
     public function testApproveThrowsWhenCalendarMissing()

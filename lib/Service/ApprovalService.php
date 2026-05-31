@@ -37,7 +37,9 @@ class ApprovalService
         $pending = $this->loadAndValidate($token, PendingAction::ACTION_APPROVE);
 
         $bc = $this->backendManager->getConnector();
-        $this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId());
+        if ($this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId()) === false) {
+            throw new \RuntimeException('Appointment page configuration not found.');
+        }
         $calId = $this->utils->getMainCalId($pending->getUserId(), $bc);
 
         if ($calId === '-1') {
@@ -86,7 +88,9 @@ class ApprovalService
         $pending = $this->loadAndValidate($token, PendingAction::ACTION_REJECT);
 
         $bc = $this->backendManager->getConnector();
-        $this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId());
+        if ($this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId()) === false) {
+            throw new \RuntimeException('Appointment page configuration not found.');
+        }
         $calId = $this->utils->getMainCalId($pending->getUserId(), $bc);
 
         if ($calId === '-1') {

@@ -114,12 +114,14 @@ class OrganizerActionController extends Controller
             ? 'appointments.organizer_action.approve'
             : 'appointments.organizer_action.reject';
 
+        // RENDER_AS_BLANK: the template is a self-contained HTML document, so it
+        // must NOT be wrapped in Nextcloud's base layout (would double <html>).
         return new TemplateResponse('appointments', 'organizer_action_confirm', [
             'action' => $action,
             'attendee_name' => $pending->getAttendeeName() ?? '',
             'attendee_email' => $pending->getAttendeeEmail() ?? '',
             'post_url' => $this->urlGenerator->linkToRoute($routeName, ['token' => $token]),
-        ], 'base');
+        ], TemplateResponse::RENDER_AS_BLANK);
     }
 
     private function result(string $action, string $message): TemplateResponse
@@ -127,6 +129,6 @@ class OrganizerActionController extends Controller
         return new TemplateResponse('appointments', 'organizer_action_result', [
             'action' => $action,
             'message' => $message,
-        ], 'base');
+        ], TemplateResponse::RENDER_AS_BLANK);
     }
 }
