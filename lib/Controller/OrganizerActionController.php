@@ -8,6 +8,7 @@ use OCA\Appointments\Backend\BackendUtils;
 use OCA\Appointments\Db\MailTemplate;
 use OCA\Appointments\Db\MailTemplateMapper;
 use OCA\Appointments\Db\PendingAction;
+use OCA\Appointments\Db\TemplateAssignmentMapper;
 use OCA\Appointments\Service\ApprovalService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -26,6 +27,7 @@ class OrganizerActionController extends Controller
         private readonly ApprovalService $approvalService,
         private readonly BackendUtils $utils,
         private readonly MailTemplateMapper $templateMapper,
+        private readonly TemplateAssignmentMapper $assignmentMapper,
         private readonly IURLGenerator $urlGenerator,
         private readonly IL10N $l,
         private readonly LoggerInterface $logger,
@@ -124,6 +126,7 @@ class OrganizerActionController extends Controller
         // Which reject features are enabled for this booking's page?
         $reasonEnabled = false;
         $reasons = [];
+        $defaultTemplateId = 0;
         if ($action === PendingAction::ACTION_REJECT
             && $this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId()) !== false) {
             $settings = $this->utils->getUserSettings();
@@ -132,6 +135,9 @@ class OrganizerActionController extends Controller
                 foreach ($this->templateMapper->findByUserAndType($pending->getUserId(), MailTemplate::TYPE_REJECT) as $tpl) {
                     $reasons[] = ['id' => $tpl->getId(), 'name' => $tpl->getName()];
                 }
+                // The page-assigned reject template is the pre-selected default reason
+                $defaultTemplateId = $this->assignmentMapper->resolveTemplateId(
+                    $pending->getUserId(), $pending->getPageId(), MailTemplate::TYPE_REJECT) ?? 0;
             }
         }
 
@@ -143,6 +149,7 @@ class OrganizerActionController extends Controller
             'attendee_email' => $pending->getAttendeeEmail() ?? '',
             'reason_enabled' => $reasonEnabled,
             'reasons' => $reasons,
+            'default_template_id' => $defaultTemplateId,
             'post_url' => $this->urlGenerator->linkToRoute($routeName, ['token' => $token]),
         ], TemplateResponse::RENDER_AS_BLANK);
     }

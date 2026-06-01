@@ -8,6 +8,7 @@ use OCA\Appointments\Backend\BackendUtils;
 use OCA\Appointments\Db\MailTemplate;
 use OCA\Appointments\Db\MailTemplateMapper;
 use OCA\Appointments\Db\PendingActionMapper;
+use OCA\Appointments\Db\TemplateAssignmentMapper;
 use OCA\Appointments\Service\ApprovalService;
 use OCA\Appointments\Service\EventCustomFieldReader;
 use OCP\AppFramework\Controller;
@@ -27,6 +28,7 @@ class PendingOverviewController extends Controller
         private readonly BackendUtils $utils,
         private readonly EventCustomFieldReader $customFieldReader,
         private readonly MailTemplateMapper $templateMapper,
+        private readonly TemplateAssignmentMapper $assignmentMapper,
         private readonly IUserSession $userSession,
         private readonly LoggerInterface $logger,
     ) {
@@ -59,9 +61,13 @@ class PendingOverviewController extends Controller
             if (!isset($flagsByPage[$pageId])) {
                 $loaded = $this->utils->loadSettingsForUserAndPage($userId, $pageId);
                 $s = $loaded ? $this->utils->getUserSettings() : [];
+                $reasonsOn = !empty($s[BackendUtils::ORG_REJECT_REASONS_ENABLED]);
                 $flagsByPage[$pageId] = [
                     'details' => !empty($s[BackendUtils::ORG_PENDING_DETAILS_ENABLED]),
-                    'reasons' => !empty($s[BackendUtils::ORG_REJECT_REASONS_ENABLED]),
+                    'reasons' => $reasonsOn,
+                    'default_template_id' => $reasonsOn
+                        ? ($this->assignmentMapper->resolveTemplateId($userId, $pageId, MailTemplate::TYPE_REJECT) ?? 0)
+                        : 0,
                 ];
             }
             $flags = $flagsByPage[$pageId];
@@ -81,6 +87,7 @@ class PendingOverviewController extends Controller
                 'date_time'      => '',
                 'fields'         => [],
                 'reasons_enabled' => $flags['reasons'],
+                'default_template_id' => $flags['default_template_id'],
             ];
 
             // Enrich with date/time + custom fields if the page opted in

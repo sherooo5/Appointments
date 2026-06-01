@@ -6,9 +6,11 @@
 /** @var string $attendee_email */
 /** @var bool $reason_enabled */
 /** @var array $reasons */        // [{id,name}, ...] predefined reject reasons (= reject templates)
+/** @var int $default_template_id */ // page-assigned reject template = the default reason (0 = none)
 /** @var string $post_url */
 $reason_enabled = !empty($reason_enabled);
 $reasons = $reasons ?? [];
+$default_template_id = (int)($default_template_id ?? 0);
 
 $isApprove = $action === 'approve';
 $accent = $isApprove ? '#46ba61' : '#e9322d';
@@ -51,9 +53,9 @@ $intro = $isApprove
         <?php if (!$isApprove && !empty($reasons)): ?>
             <label class="reason" for="template_id"><?php p($l->t('Reason (the matching email will be sent to the attendee):')); ?></label>
             <select id="template_id" name="template_id">
-                <option value="0"><?php p($l->t('Default rejection email')); ?></option>
+                <option value="0"<?php if ($default_template_id === 0) p(' selected'); ?>><?php p($l->t('Default rejection email')); ?></option>
                 <?php foreach ($reasons as $r): ?>
-                    <option value="<?php p((string)$r['id']); ?>"><?php p($r['name']); ?></option>
+                    <option value="<?php p((string)$r['id']); ?>"<?php if ((int)$r['id'] === $default_template_id) p(' selected'); ?>><?php p($r['name']); ?><?php if ((int)$r['id'] === $default_template_id) p(' ' . $l->t('(default)')); ?></option>
                 <?php endforeach; ?>
             </select>
         <?php endif; ?>

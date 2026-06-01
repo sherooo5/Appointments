@@ -33,10 +33,11 @@ $reject_reasons = $reject_reasons ?? [];
 					<td><?php p(date('Y-m-d', $item['expires_at'])); ?></td>
 					<td class="appt-pending-actions">
 						<?php if (!empty($item['reasons_enabled']) && !empty($reject_reasons)): ?>
+						<?php $def = (int)($item['default_template_id'] ?? 0); ?>
 						<select class="appt-reason-select" aria-label="<?php p($l->t('Rejection reason')); ?>">
-							<option value="0"><?php p($l->t('Default rejection email')); ?></option>
+							<option value="0"<?php if ($def === 0) p(' selected'); ?>><?php p($l->t('Default rejection email')); ?></option>
 							<?php foreach ($reject_reasons as $r): ?>
-								<option value="<?php p((string)$r['id']); ?>"><?php p($r['name']); ?></option>
+								<option value="<?php p((string)$r['id']); ?>"<?php if ((int)$r['id'] === $def) p(' selected'); ?>><?php p($r['name']); ?><?php if ((int)$r['id'] === $def) p(' ' . $l->t('(default)')); ?></option>
 							<?php endforeach; ?>
 						</select>
 						<?php endif; ?>

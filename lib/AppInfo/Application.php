@@ -8,6 +8,7 @@ use OCA\Appointments\Backend\RemoveScriptsMiddleware;
 use OCA\Appointments\Events\AttendeeConfirmedEvent;
 use OCA\Appointments\Events\BookingApprovedEvent;
 use OCA\Appointments\Events\BookingRejectedEvent;
+use OCA\Appointments\Listener\AppointmentTrashedListener;
 use OCA\Appointments\Listener\AttendeeConfirmedListener;
 use OCA\Appointments\Listener\BookingApprovedListener;
 use OCA\Appointments\Listener\BookingRejectedListener;
@@ -39,6 +40,10 @@ class Application extends App implements IBootstrap
         $context->registerEventListener(AttendeeConfirmedEvent::class, AttendeeConfirmedListener::class);
         $context->registerEventListener(BookingApprovedEvent::class, BookingApprovedListener::class);
         $context->registerEventListener(BookingRejectedEvent::class, BookingRejectedListener::class);
+
+        // Must run BEFORE DavListener (priority > 0) so it can suppress the
+        // upstream cancellation email when a pending-approval booking is trashed.
+        $context->registerEventListener(CalendarObjectMovedToTrashEvent::class, AppointmentTrashedListener::class, 100);
 
         $context->registerService('ApptRemoveScriptsMiddleware', function ($c) {
             return new RemoveScriptsMiddleware();

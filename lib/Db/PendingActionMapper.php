@@ -30,6 +30,26 @@ class PendingActionMapper extends QBMapper
         return $this->findEntity($qb);
     }
 
+    /**
+     * Find one still-active organizer pending action for a calendar event.
+     * Used to detect that a deleted/trashed event was a booking awaiting approval.
+     */
+    public function findActiveOrganizerByEventUri(string $eventUri): ?PendingAction
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('event_uri', $qb->createNamedParameter($eventUri)))
+            ->andWhere($qb->expr()->eq('type', $qb->createNamedParameter(PendingAction::TYPE_ORGANIZER)))
+            ->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(PendingAction::STATUS_ACTIVE)))
+            ->setMaxResults(1);
+        try {
+            return $this->findEntity($qb);
+        } catch (DoesNotExistException) {
+            return null;
+        }
+    }
+
     /** @return PendingAction[] */
     public function findPendingByUser(string $userId): array
     {
