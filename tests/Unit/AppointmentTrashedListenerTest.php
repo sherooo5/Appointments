@@ -19,6 +19,8 @@ class AppointmentTrashedListenerTest extends TestCase
 
     protected function setUp(): void
     {
+        // reset the process-global hint so tests don't leak state into each other
+        \OCA\Appointments\Backend\HintVar::setHint(\OCA\Appointments\Backend\HintVar::APPT_NONE);
         $this->pendingMapper = $this->createMock(PendingActionMapper::class);
         $this->dispatcher = $this->createMock(IEventDispatcher::class);
         $this->listener = new AppointmentTrashedListener(
@@ -77,6 +79,19 @@ class AppointmentTrashedListenerTest extends TestCase
         $this->dispatcher->expects($this->never())->method('dispatch');
 
         $this->listener->handle($this->trashEvent('confirmed.ics'));
+    }
+
+    public function testIgnoresAppInitiatedDeletion()
+    {
+        // ApprovalService sets APPT_SUPPRESS before deleting -> the trashed listener
+        // must stay out of it to avoid a duplicate rejection email.
+        \OCA\Appointments\Backend\HintVar::setHint(\OCA\Appointments\Backend\HintVar::APPT_SUPPRESS);
+        $this->pendingMapper->expects($this->never())->method('findActiveOrganizerByEventUri');
+        $this->dispatcher->expects($this->never())->method('dispatch');
+
+        $this->listener->handle($this->trashEvent('booking.ics'));
+
+        \OCA\Appointments\Backend\HintVar::setHint(\OCA\Appointments\Backend\HintVar::APPT_NONE);
     }
 
     public function testIgnoresUnrelatedEvents()

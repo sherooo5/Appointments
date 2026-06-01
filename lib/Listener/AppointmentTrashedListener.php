@@ -38,6 +38,14 @@ class AppointmentTrashedListener implements IEventListener
             return;
         }
 
+        // If the app itself initiated this deletion (approve / reject / auto-reject
+        // all set APPT_SUPPRESS before touching the calendar), it already sends the
+        // appropriate email and invalidates the tokens — do NOT double-handle.
+        // A manual deletion via the Calendar app leaves the hint at APPT_NONE.
+        if (HintVar::getHint() === HintVar::APPT_SUPPRESS) {
+            return;
+        }
+
         $objectData = $event->getObjectData();
         $uri = $objectData['uri'] ?? null;
         if (!is_string($uri) || $uri === '') {
