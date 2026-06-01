@@ -89,7 +89,28 @@ class ApprovalService
     public function reject(string $token, string $reason = '', int $templateId = 0): void
     {
         $pending = $this->loadAndValidate($token, PendingAction::ACTION_REJECT);
+        $this->performReject($pending, $reason, $templateId);
+    }
 
+    /**
+     * Automatically reject a still-pending booking (no organizer action / token).
+     * Always uses the page's default reject reason. Invoked by the auto-reject cron.
+     *
+     * @throws \RuntimeException on CalDAV failure
+     */
+    public function autoReject(PendingAction $pending): void
+    {
+        $this->performReject($pending, '', 0);
+    }
+
+    /**
+     * Shared rejection logic: delete the CalDAV event and dispatch the
+     * BookingRejectedEvent. Used by both the token-based and the automatic path.
+     *
+     * @throws \RuntimeException
+     */
+    private function performReject(PendingAction $pending, string $reason, int $templateId): void
+    {
         $bc = $this->backendManager->getConnector();
         if ($this->utils->loadSettingsForUserAndPage($pending->getUserId(), $pending->getPageId()) === false) {
             throw new \RuntimeException('Appointment page configuration not found.');

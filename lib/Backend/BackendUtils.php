@@ -81,6 +81,7 @@ class BackendUtils
     public const ORG_REJECT_REASONS_ENABLED = 'orgRejectReasonsEnabled'; // pick a predefined reason (= a reject template) on reject
     public const ORG_PENDING_DETAILS_ENABLED = 'orgPendingDetailsEnabled'; // show date/time + custom fields in pending list
     public const ORG_NAV_BADGE_ENABLED = 'orgNavBadgeEnabled';           // show pending count badge in the navigation
+    public const ORG_AUTO_REJECT_DAYS = 'orgAutoRejectDays';             // auto-reject still-pending bookings after N days (0 = off)
     // redirect to url after an appointment is confirmed
     public const ORG_CONFIRMED_RDR_URL = 'confirmedRdrUrl';
     public const ORG_CONFIRMED_RDR_ID = 'confirmedRdrId';
@@ -1283,6 +1284,7 @@ class BackendUtils
             self::ORG_REJECT_REASONS_ENABLED => false,
             self::ORG_PENDING_DETAILS_ENABLED => false,
             self::ORG_NAV_BADGE_ENABLED => false,
+            self::ORG_AUTO_REJECT_DAYS => 0,
 
             self::ORG_CONFIRMED_RDR_URL => "",
             self::ORG_CONFIRMED_RDR_ID => false,

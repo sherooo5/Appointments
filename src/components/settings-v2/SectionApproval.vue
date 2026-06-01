@@ -1,9 +1,20 @@
 <script setup>
 import {useSettingsStore} from "../../stores/settings"
 import ComboCheckbox from "./ComboCheckbox.vue"
+import ComboSelect from "./ComboSelect.vue"
 
 const settingsStore = useSettingsStore()
 const settings = settingsStore.settings
+
+const autoRejectOptions = [
+	{value: 0, label: t('appointments', 'Off')},
+	{value: 1, label: t('appointments', '1 day')},
+	{value: 2, label: t('appointments', '2 days')},
+	{value: 3, label: t('appointments', '3 days')},
+	{value: 5, label: t('appointments', '5 days')},
+	{value: 7, label: t('appointments', '7 days')},
+	{value: 14, label: t('appointments', '14 days')},
+]
 </script>
 
 <template>
@@ -59,6 +70,19 @@ const settings = settingsStore.settings
 					{{ t('appointments', 'Displays the number of pending requests next to the Pending Requests entry in the app sidebar.') }}
 				</template>
 			</ComboCheckbox>
+
+			<ComboSelect
+					class="ps-vert-spacing"
+					prop-name="orgAutoRejectDays"
+					:default-value="0"
+					:label="t('appointments', 'Auto-reject requests still pending after')"
+					:placeholder="t('appointments', 'Off')"
+					:options="autoRejectOptions"
+					:store="settingsStore">
+				<template #help>
+					{{ t('appointments', 'A daily background job rejects bookings that have been awaiting your approval for longer than this. The default rejection email is sent and the slot is freed.') }}
+				</template>
+			</ComboSelect>
 		</div>
 	</div>
 </template>

@@ -50,6 +50,23 @@ class PendingActionMapper extends QBMapper
         }
     }
 
+    /**
+     * All still-active organizer approve tokens (one per pending booking),
+     * across all users. Used by the auto-reject cron.
+     *
+     * @return PendingAction[]
+     */
+    public function findActiveOrganizerApprove(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('type', $qb->createNamedParameter(PendingAction::TYPE_ORGANIZER)))
+            ->andWhere($qb->expr()->eq('action', $qb->createNamedParameter(PendingAction::ACTION_APPROVE)))
+            ->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(PendingAction::STATUS_ACTIVE)));
+        return $this->findEntities($qb);
+    }
+
     /** @return PendingAction[] */
     public function findPendingByUser(string $userId): array
     {

@@ -49,5 +49,6 @@
     <background-jobs>
         <job>OCA\Appointments\Cron\Reminders</job>
         <job>OCA\Appointments\Cron\PurgeExpiredTokens</job>
+        <job>OCA\Appointments\Cron\AutoRejectPending</job>
     </background-jobs>
 </info>

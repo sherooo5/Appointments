@@ -100,19 +100,24 @@ pending_overview}.php`, and `tests/Unit/*`.
 | `orgRejectReasonsEnabled` | organizer picks a predefined reason (= a reject template) |
 | `orgPendingDetailsEnabled` | show date/time + custom fields in the pending list |
 | `orgNavBadgeEnabled` | show pending-count badge in the navigation |
+| `orgAutoRejectDays` | auto-reject still-pending bookings after N days (`0` = off) |
 
 The **default reject reason** is the page-assigned `reject` template (Mail
 Templates → assignment); it is preselected in the pickers and used on calendar
 deletion / when no reason is chosen.
 
+Two daily background jobs back the workflow: `PurgeExpiredTokens` (expires old
+action tokens) and `AutoRejectPending` (auto-rejects bookings older than
+`orgAutoRejectDays`, sending the default reject reason).
+
 ---
 
 ## Testing
 
-- **Unit tests** live in `tests/Unit/` (same suite as upstream). 50 fork tests
+- **Unit tests** live in `tests/Unit/` (same suite as upstream). 53 fork tests
   cover `PlaceholderResolver`, the field-type strategies, `TemplateRenderService`
   fallback, `CustomFieldService`, `ApprovalService` (token validation + reason/
-  template gating) and `AppointmentTrashedListener`.
+  template gating), `AppointmentTrashedListener` and the `AutoRejectPending` cron.
 - The whole fork was exercised end-to-end against `nextcloud:32` in Docker:
   migrations apply, DI resolves, routes register, the approve/reject HTTP flow
   flips the calendar status / deletes the event, and the reason/default features
