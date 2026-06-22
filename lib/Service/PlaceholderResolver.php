@@ -11,13 +11,19 @@ class PlaceholderResolver
     /**
      * Replace {{placeholder}} tokens in a string.
      *
-     * @param string $text    Template text with {{placeholders}}
-     * @param array<string,string> $data  Key-value map
+     * @param string                $text   Template text with {{placeholders}}
+     * @param array<string,string>  $data   Key-value map
+     * @param bool                  $html   When true, values are HTML-escaped to prevent XSS
      */
-    public function resolve(string $text, array $data): string
+    public function resolve(string $text, array $data, bool $html = false): string
     {
-        return preg_replace_callback('/\{\{(\w+)\}\}/', function (array $m) use ($data): string {
-            return $data[$m[1]] ?? '';
+        return preg_replace_callback('/\{\{(\w+)\}\}/', function (array $m) use ($data, $html): string {
+            $value = $data[$m[1]] ?? '';
+            if ($html && $value !== '') {
+                return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            }
+
+            return $value;
         }, $text) ?? $text;
     }
 

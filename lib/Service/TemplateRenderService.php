@@ -57,12 +57,21 @@ class TemplateRenderService
     public function render(string $userId, string $type, array $data, string $pageId = '', int $templateId = 0): array
     {
         $tpl = $this->loadTemplate($userId, $type, $pageId, $templateId);
+
+        // subject + body: pure plain text — NEVER escape (URLs like approve_url would break)
+        $subject = $this->resolver->resolve($tpl['subject'], $data);
+        $body    = $this->resolver->resolve($tpl['body'], $data);
+
+        // html_body: values MUST be HTML-escaped to prevent XSS from attacker-controlled custom fields (CVE P0)
+        $htmlBody = null;
+        if (isset($tpl['html_body']) && $tpl['html_body'] !== '') {
+            $htmlBody = $this->resolver->resolve($tpl['html_body'], $data, true); // <-- HTML esc
+        }
+
         return [
-            'subject' => $this->resolver->resolve($tpl['subject'], $data),
-            'body' => $this->resolver->resolve($tpl['body'], $data),
-            'html' => isset($tpl['html_body']) && $tpl['html_body'] !== ''
-                ? $this->resolver->resolve($tpl['html_body'], $data)
-                : null,
+            'subject' => $subject,
+            'body'    => $body,
+            'html'    => $htmlBody,
         ];
     }
 
