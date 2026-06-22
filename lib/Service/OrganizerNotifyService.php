@@ -65,10 +65,14 @@ class OrganizerNotifyService
         $rendered = $this->templateRender->render($userId, 'organizer_notify', $data, $pageId);
 
         try {
-            $message = $this->mailer->createMessage();
+            $message   = $this->mailer->createMessage();
             $message->setTo([$organizerEmail => $organizerName]);
             $message->setSubject($rendered['subject']);
-            $message->setPlainBody($rendered['body']);
+            if ($rendered['html'] ?? null) {
+                $message->setHtmlBody($rendered['html']);
+            } else {
+                $message->setPlainBody($rendered['body']);
+            }
             $this->mailer->send($message);
         } catch (\Throwable $e) {
             $this->logger->error('OrganizerNotifyService: failed to send mail: ' . $e->getMessage());

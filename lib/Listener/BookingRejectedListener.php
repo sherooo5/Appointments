@@ -50,10 +50,14 @@ class BookingRejectedListener implements IEventListener
         }
 
         try {
-            $message = $this->mailer->createMessage();
+            $message   = $this->mailer->createMessage();
             $message->setTo([$event->getAttendeeEmail() => $event->getAttendeeName()]);
             $message->setSubject($rendered['subject']);
-            $message->setPlainBody($rendered['body']);
+            if ($rendered['html'] ?? null) {
+                $message->setHtmlBody($rendered['html']);
+            } else {
+                $message->setPlainBody($rendered['body']);
+            }
             $this->mailer->send($message);
         } catch (\Throwable $e) {
             $this->logger->error('BookingRejectedListener: failed to send rejection mail: ' . $e->getMessage());

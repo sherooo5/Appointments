@@ -33,6 +33,14 @@ class Version020801Date20260523 extends SimpleMigrationStep
             $table->addIndex(['user_id', 'page_id'], 'appt_tpl_assign_page_idx');
         }
 
+        // --- mail_templates html_body (HTML email support) ---
+        if ($schema->hasTable('appt_mail_templates')) {
+            $table = $schema->getTable('appt_mail_templates');
+            if (!$table->hasColumn('html_body')) {
+                $table->addColumn('html_body', Types::TEXT, ['notnull' => false, 'length' => 65535, 'default' => null]);
+            }
+        }
+
         return $schema;
     }
 }

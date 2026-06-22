@@ -54,6 +54,10 @@ class TemplateController extends Controller
         $tpl->setType($data['type']);
         $tpl->setSubject($data['subject'] ?? '');
         $tpl->setBody($data['body'] ?? '');
+        // Optional HTML body for rich templates
+        if (array_key_exists('htmlBody', $data)) {
+            $tpl->setHtmlBody((string)$data['htmlBody']);
+        }
         $tpl->setCreatedAt($now);
         $tpl->setUpdatedAt($now);
         $tpl = $this->mapper->insert($tpl);
@@ -74,6 +78,10 @@ class TemplateController extends Controller
         if (isset($data['name'])) $tpl->setName($data['name']);
         if (isset($data['subject'])) $tpl->setSubject($data['subject']);
         if (isset($data['body'])) $tpl->setBody($data['body']);
+        // Optional HTML body for rich templates
+        if (array_key_exists('htmlBody', $data)) {
+            $tpl->setHtmlBody((string)$data['htmlBody']);
+        }
         $tpl->setUpdatedAt(time());
         $tpl = $this->mapper->update($tpl);
         return new JSONResponse($this->serialize($tpl));
@@ -88,6 +96,109 @@ class TemplateController extends Controller
         $this->assignmentMapper->deleteByTemplateId($userId, $id);
         $this->mapper->deleteByIdAndUser($id, $userId);
         return new JSONResponse(['deleted' => $id]);
+    }
+
+    /**
+     * Export all of the current user's templates as a portable JSON payload
+     * (no ids / user / timestamps), suitable for sharing with another user.
+     * @NoAdminRequired
+     */
+    #[NoAdminRequired]
+    public function export(): JSONResponse
+    {
+        $out = [];
+        foreach ($this->mapper->findByUser($this->userId()) as $t) {
+            $out[] = [
+                'name' => $t->getName(),
+                'type' => $t->getType(),
+                'subject' => $t->getSubject(),
+                'body' => $t->getBody(),
+                'html_body' => $t->getHtmlBody() ?: null,
+            ];
+        }
+        return new JSONResponse([
+            'app' => 'appointments',
+            'kind' => 'mail_templates',
+            'version' => 1,
+            'templates' => $out,
+        ]);
+    }
+
+    /**
+     * Import templates from an exported payload. Each valid template is created
+     * as a new template for the current user (existing ones are left untouched).
+     * @NoAdminRequired
+     */
+    #[NoAdminRequired]
+    public function import(): JSONResponse
+    {
+        $templates = $this->request->getParam('templates');
+        if (!is_array($templates)) {
+            return new JSONResponse(['error' => 'Invalid payload: "templates" array expected.'], 400);
+        }
+
+        // --- Payload size guard ---
+        $maxTemplates = 500;
+        if (count($templates) > $maxTemplates) {
+            return new JSONResponse([
+                'error' => "Too many templates: {$maxTemplates} is the maximum.",
+            ], 413);
+        }
+
+        $now = time();
+        $imported = 0;
+        $skippedInvalid = 0;
+        $skippedDuplicate = 0;
+        $failed = 0;
+        foreach ($templates as $item) {
+            if (!is_array($item)
+                || !isset($item['type']) || !in_array($item['type'], MailTemplate::ALL_TYPES, true)
+                || !isset($item['name']) || trim((string)$item['name']) === '') {
+                $skippedInvalid++;
+                continue;
+            }
+
+            // Check for duplicate (same name + type within user's templates)
+            try { $existing = $this->mapper->findByUserAndType($this->userId(), $item['type']); } catch (\OCP\AppFramework\Db\DoesNotExistException) { $existing = []; }
+            $isDuplicate = false;
+            foreach ($existing as $e) {
+                if (strtolower(trim((string)$e->getName())) === strtolower(trim((string)$item['name']))) {
+                    $isDuplicate = true;
+                    break;
+                }
+            }
+            if ($isDuplicate) {
+                $skippedDuplicate++;
+                continue;
+            }
+
+            $tpl = new MailTemplate();
+            $tpl->setUserId($this->userId());
+            $tpl->setName(mb_substr((string)$item['name'], 0, 128));
+            $tpl->setType($item['type']);
+            $tpl->setSubject(mb_substr((string)($item['subject'] ?? ''), 0, 512));
+            $tpl->setBody((string)($item['body'] ?? ''));
+            // optional HTML body for rich templates
+            if (isset($item['html_body']) && trim((string)$item['html_body']) !== '') {
+                $tpl->setHtmlBody(mb_substr((string)$item['html_body'], 0, 65535));
+            }
+            $tpl->setCreatedAt($now);
+            $tpl->setUpdatedAt($now);
+
+            try {
+                $this->mapper->insert($tpl);
+                $imported++;
+            } catch (\Throwable $e) {
+                // Log but don’t fail the whole import — partial success
+                $failed++;
+            }
+        }
+        return new JSONResponse([
+            'imported' => $imported,
+            'skipped'  => $skippedInvalid,
+            'duplicates' => $skippedDuplicate,
+            'failed'   => $failed,
+        ]);
     }
 
     /**
@@ -140,6 +251,7 @@ class TemplateController extends Controller
             'type' => $t->getType(),
             'subject' => $t->getSubject(),
             'body' => $t->getBody(),
+            'htmlBody' => $t->getHtmlBody() ?: '',
             'created_at' => $t->getCreatedAt(),
             'updated_at' => $t->getUpdatedAt(),
         ];

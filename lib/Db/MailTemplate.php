@@ -17,6 +17,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setSubject(string $subject)
  * @method string getBody()
  * @method void setBody(string $body)
+ * @method string getHtmlBody()
+ * @method void setHtmlBody(string $htmlBody)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $ts)
  * @method int getUpdatedAt()
@@ -43,6 +45,7 @@ class MailTemplate extends Entity
     protected string $type = '';
     protected string $subject = '';
     protected string $body = '';
+    protected ?string $htmlBody = null;
     protected int $createdAt = 0;
     protected int $updatedAt = 0;
 }

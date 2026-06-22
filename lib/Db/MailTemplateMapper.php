@@ -18,15 +18,9 @@ class MailTemplateMapper extends QBMapper
         parent::__construct($db, 'appt_mail_templates', MailTemplate::class);
     }
 
-    /** @return MailTemplate[] */
     public function findByUser(string $userId): array
     {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('*')
-            ->from($this->getTableName())
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-            ->orderBy('name', 'ASC');
-        return $this->findEntities($qb);
+        return $this->mapper->findByUser($this->userId());
     }
 
     /** @return MailTemplate[] */

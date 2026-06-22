@@ -52,7 +52,7 @@ class TemplateRenderService
      *   3. System default
      *
      * @param array<string,string> $data
-     * @return array{subject:string,body:string}
+     * @return array{subject:string,body:string,html:string|null}
      */
     public function render(string $userId, string $type, array $data, string $pageId = '', int $templateId = 0): array
     {
@@ -60,10 +60,13 @@ class TemplateRenderService
         return [
             'subject' => $this->resolver->resolve($tpl['subject'], $data),
             'body' => $this->resolver->resolve($tpl['body'], $data),
+            'html' => isset($tpl['html_body']) && $tpl['html_body'] !== ''
+                ? $this->resolver->resolve($tpl['html_body'], $data)
+                : null,
         ];
     }
 
-    /** @return array{subject:string,body:string} */
+    /** @return array{subject:string,body:string,html_body:string|null} */
     private function loadTemplate(string $userId, string $type, string $pageId = '', int $templateId = 0): array
     {
         try {
@@ -71,7 +74,7 @@ class TemplateRenderService
             if ($templateId > 0) {
                 try {
                     $tpl = $this->mapper->findByIdAndUser($templateId, $userId);
-                    return ['subject' => $tpl->getSubject(), 'body' => $tpl->getBody()];
+                    return ['subject' => $tpl->getSubject(), 'body' => $tpl->getBody(), 'html_body' => $tpl->getHtmlBody() ?: null];
                 } catch (\Exception) {
                     // chosen template gone — fall through to the normal chain
                 }
@@ -83,7 +86,7 @@ class TemplateRenderService
                 if ($assignedId !== null) {
                     try {
                         $tpl = $this->mapper->findByIdAndUser($assignedId, $userId);
-                        return ['subject' => $tpl->getSubject(), 'body' => $tpl->getBody()];
+                        return ['subject' => $tpl->getSubject(), 'body' => $tpl->getBody(), 'html_body' => $tpl->getHtmlBody() ?: null];
                     } catch (\Exception) {
                         // assigned template was deleted — fall through
                     }
@@ -94,14 +97,14 @@ class TemplateRenderService
             $templates = $this->mapper->findByUserAndType($userId, $type);
             if (!empty($templates)) {
                 $tpl = $templates[0];
-                return ['subject' => $tpl->getSubject(), 'body' => $tpl->getBody()];
+                return ['subject' => $tpl->getSubject(), 'body' => $tpl->getBody(), 'html_body' => $tpl->getHtmlBody() ?: null];
             }
         } catch (\Exception) {
             // fall through to default
         }
 
-        // 3. System default
-        return self::DEFAULTS[$type] ?? ['subject' => '', 'body' => ''];
+        // 3. System default (no HTML)
+        return self::DEFAULTS[$type] + ['html_body' => null];
     }
 
     /**

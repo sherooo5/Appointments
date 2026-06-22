@@ -43,10 +43,12 @@ return [
 		['name' => 'pending_overview#reject',  'url' => '/pending/reject',   'verb' => 'POST'],
 
 		// --- Mail templates (authenticated, REST) ---
-		['name' => 'template#index',   'url' => '/templates',      'verb' => 'GET'],
-		['name' => 'template#create',  'url' => '/templates',      'verb' => 'POST'],
-		['name' => 'template#update',  'url' => '/templates/{id}', 'verb' => 'PUT'],
-		['name' => 'template#destroy', 'url' => '/templates/{id}', 'verb' => 'DELETE'],
+		['name' => 'template#index',   'url' => '/templates',         'verb' => 'GET'],
+		['name' => 'template#create',  'url' => '/templates',         'verb' => 'POST'],
+		['name' => 'template#export',  'url' => '/templates/export',  'verb' => 'GET'],
+		['name' => 'template#import',  'url' => '/templates/import',  'verb' => 'POST'],
+		['name' => 'template#update',  'url' => '/templates/{id}',    'verb' => 'PUT'],
+		['name' => 'template#destroy', 'url' => '/templates/{id}',    'verb' => 'DELETE'],
 
 		// --- Template assignments per page ---
 		['name' => 'template#assignments',   'url' => '/pages/{pageId}/template-assignments', 'verb' => 'GET'],
